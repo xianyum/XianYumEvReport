@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>XianYumEvReport · 设置</title>
+<title>车机遥测 · 设置</title>
 <style>
   :root {
     --bg: #0d1117;
@@ -36,13 +36,14 @@
 
   /* 顶部 */
   header {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    display: flex; flex-wrap: wrap; align-items: center;
     margin-bottom: 16px;
   }
+  header > * + * { margin-left: 14px; }
   header h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: .2px; }
   .spacer { flex: 1 1 auto; }
   .badge {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; align-items: center;
     padding: 4px 10px; border-radius: 999px; font-size: 12px;
     background: var(--card-2); border: 1px solid var(--line); color: var(--muted);
     white-space: nowrap;
@@ -54,7 +55,8 @@
     gap: 14px;
     align-items: stretch;
   }
-  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .col { display: flex; flex-direction: column; min-width: 0; }
+  .col > * + * { margin-top: 14px; }
   /* 两栏底部对齐：最后一张卡片自动拉伸填满剩余高度 */
   .col > .card:last-child { flex: 1 1 auto; }
 
@@ -67,17 +69,18 @@
   }
   .card h2 {
     margin: 0 0 12px; font-size: 15px; font-weight: 650;
-    display: flex; align-items: center; gap: 8px;
+    display: flex; flex-wrap: wrap; align-items: center;
   }
-  .card h2 .sub { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .card h2 .sub { font-weight: 400; color: var(--muted); font-size: 12px; line-height: 1.4; margin-left: 8px; }
   /* 运行状态标题行右侧的资源占用 */
   .res-meta {
-    margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+    margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center;
     font-size: 12.5px; font-weight: 400; color: var(--muted);
   }
-  .res-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .res-item { display: inline-flex; align-items: center; white-space: nowrap; }
+  .res-item + .res-item { margin-left: 16px; }
   .res-item .status-value { font-size: 12.5px; }
-  .res-item .dot { width: 8px; height: 8px; }
+  .res-item .dot { width: 8px; height: 8px; margin-right: 6px; }
   .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
   .hint.warn { color: var(--warn); }
   .hint.err { color: var(--err); }
@@ -85,9 +88,10 @@
 
   /* 状态行 */
   .status-row {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center;
     padding: 9px 0; border-bottom: 1px dashed var(--line);
   }
+  .status-row > * + * { margin-left: 10px; }
   .status-row:last-child { border-bottom: 0; }
   .dot {
     width: 9px; height: 9px; border-radius: 50%;
@@ -123,25 +127,27 @@
   }
   input:focus { border-color: var(--accent); }
   input.invalid { border-color: var(--err); }
-  .input-row { display: flex; gap: 8px; }
+  .input-row { display: flex; }
+  .input-row > * + * { margin-left: 8px; }
   .input-row input { flex: 1 1 auto; min-width: 0; }
   .input-row .btn { flex: 0 0 auto; }
 
   /* 自定义请求头：名称与值一行展示，可动态添加多组 */
-  .label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .label-row > * + * { margin-left: 8px; }
   .label-row label.label { margin-bottom: 0; }
-  .show-headers { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
-  .show-headers input { width: auto; margin: 0; accent-color: var(--accent); }
+  .show-headers { display: inline-flex; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .show-headers input { width: auto; margin: 0 5px 0 0; accent-color: var(--accent); }
   .header-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; margin-top: 6px; }
   .header-row input { padding: 9px 10px; font-size: 13.5px; }
   .header-row .btn { padding: 8px 10px; font-size: 13px; }
-  #btn-add-header { margin-top: 8px; }
 
   /* 开关 */
   .switch-row {
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center;
     padding: 10px 0; border-bottom: 1px dashed var(--line);
   }
+  .switch-row > * + * { margin-left: 12px; }
   .switch-row:last-of-type { border-bottom: 0; }
   .switch-text { flex: 1 1 auto; min-width: 0; }
   .switch-text .t { font-size: 14px; }
@@ -151,7 +157,7 @@
   }
   .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
   .switch .track {
-    position: absolute; inset: 0; border-radius: 999px;
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 999px;
     background: #2c3744; transition: background .18s;
   }
   .switch .track::after {
@@ -165,7 +171,7 @@
 
   /* 按钮 */
   .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
     border: 1px solid var(--line);
     background: var(--card-2);
     color: var(--text);
@@ -184,8 +190,10 @@
   .btn.primary:hover { background: var(--accent); }
   .btn.ghost { background: transparent; }
   .btn.danger { border-color: #6b2a2a; color: #ffb4b4; }
-  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .btn-row .btn.primary { flex: 1 1 140px; }
+  /* 用 margin 代替 flex gap：车机旧版 WebView 不支持 flex gap */
+  .btn-row { display: flex; flex-wrap: wrap; margin: 14px -10px -10px 0; }
+  .btn-row .btn { flex: 1 1 auto; margin: 0 10px 10px 0; }
+  #btn-add-header { margin-top: 10px; }
 
   /* 折叠说明 */
   details {
@@ -194,11 +202,11 @@
   }
   details summary {
     cursor: pointer; padding: 10px 12px; font-size: 13px; color: #c3ccd7;
-    list-style: none; display: flex; align-items: center; gap: 8px;
+    list-style: none; display: flex; align-items: center;
   }
   details summary::-webkit-details-marker { display: none; }
   details summary::before {
-    content: ""; width: 0; height: 0;
+    content: ""; flex: 0 0 auto; margin-right: 8px; width: 0; height: 0;
     border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent;
     transition: transform .15s;
   }
@@ -220,17 +228,29 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     white-space: pre-wrap; word-break: break-all;
   }
-  .log-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .log-list { margin-top: 12px; display: flex; flex-direction: column; }
+  .log-list > * + * { margin-top: 6px; }
   .log-item {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center;
     font-size: 12.5px; color: var(--muted);
     background: #121821; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
   }
+  .log-item > * + * { margin-left: 8px; }
   .log-item .idx { flex: 0 0 auto; color: #7d8b9c; font-variant-numeric: tabular-nums; }
   .log-item .msg { flex: 1 1 auto; color: #c3ccd7; word-break: break-word; }
   .log-item .code { flex: 0 0 auto; font-weight: 600; }
   .log-item .code.ok { color: var(--ok); }
   .log-item .code.err { color: var(--err); }
+  /* 启动 / 保活日志 */
+  .startup-log {
+    margin: 0; font-size: 11.5px; line-height: 1.75; color: #9fb0c3;
+    white-space: pre-wrap; word-break: break-all;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  /* 导入文件列表项：整行可点击 */
+  .import-item { cursor: pointer; }
+  .import-item:hover { background: #1a2230; }
+  .import-item .msg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 
   /* 字段表 */
   .field-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -245,34 +265,41 @@
     background: #1f2937; border: 1px solid var(--line); color: var(--text);
     padding: 10px 16px; border-radius: 10px; font-size: 13.5px;
     opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
-    max-width: min(90vw, 460px); text-align: center; z-index: 99;
+    max-width: 90vw; max-width: min(90vw, 460px); text-align: center; z-index: 99;
   }
   #toast.show { opacity: 1; transform: translate(-50%, -50%); }
   #toast.ok { border-color: #1f6b4a; }
   #toast.err { border-color: #7f2d2d; }
 
-  /* 数据预览弹窗 */
+  /* 数据预览弹窗：旧版 WebView 不支持 inset，改用四方向定位 */
   .modal-mask {
-    position: fixed; inset: 0; z-index: 100;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100;
     background: rgba(0, 0, 0, .62);
     display: none; align-items: center; justify-content: center;
     padding: 16px;
   }
   .modal-mask.show { display: flex; }
   .modal {
-    width: min(92vw, 720px); max-height: 88vh; overflow: auto;
+    width: 92vw; max-width: 720px; width: min(92vw, 720px); max-height: 88vh; overflow: auto;
     background: var(--card); border: 1px solid var(--line);
     border-radius: 14px; padding: 16px;
   }
-  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .modal-head { display: flex; align-items: center; margin-bottom: 12px; }
+  .modal-head > * + * { margin-left: 10px; }
   .modal-head h2 { margin: 0; }
   .modal-head .btn { margin-left: auto; }
+  /* 长内容弹窗（数据预览 / 保活日志）：标题固定，内容区单独纵向滚动，避免下方内容被截断 */
+  .modal.modal-flex { display: flex; flex-direction: column; overflow: hidden; }
+  .modal.modal-flex > .modal-head { flex: 0 0 auto; }
+  .modal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .modal-scroll pre.json { max-height: none; overflow: visible; }
 
   footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
-  .footer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
+  .footer-bar { display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .footer-rhythm { line-height: 1.7; }
   .contact-card {
-    display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; flex: 0 0 auto;
+    margin-top: 8px;
     padding: 4px 10px 4px 7px;
     background: linear-gradient(135deg, rgba(52,211,153,.10), rgba(59,130,246,.08));
     border: 1px solid rgba(52,211,153,.25);
@@ -280,6 +307,7 @@
     box-shadow: 0 4px 12px rgba(0,0,0,.12);
     max-width: 100%; white-space: nowrap;
   }
+  .contact-card > * + * { margin-left: 7px; }
   .contact-icon {
     width: 20px; height: 20px; border-radius: 6px; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
@@ -290,14 +318,7 @@
   .contact-id {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px; font-weight: 700; letter-spacing: .3px; color: #a7f3d0;
-    cursor: pointer; user-select: all; -webkit-user-select: all;
   }
-  .contact-copy {
-    border: 1px solid rgba(52,211,153,.32); background: rgba(52,211,153,.10); color: #a7f3d0;
-    border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 600;
-    cursor: pointer; line-height: 1.5; transition: background .15s, border-color .15s;
-  }
-  .contact-copy:active { background: rgba(52,211,153,.22); border-color: rgba(52,211,153,.55); }
 
   @media (max-width: 520px) {
     body { padding: 14px 10px 32px; }
@@ -308,18 +329,22 @@
   @media (min-width: 1200px) {
     body { font-size: 17px; padding: 24px 28px 48px; }
     .wrap { max-width: 1680px; }
-    header { margin-bottom: 20px; gap: 12px 18px; }
+    header { margin-bottom: 20px; }
+    header > * + * { margin-left: 18px; }
     header h1 { font-size: 24px; }
     .badge { font-size: 13.5px; padding: 6px 12px; }
     .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 20px; }
-    .col { gap: 20px; }
+    .col > * + * { margin-top: 20px; }
     .card { padding: 20px 22px 18px; border-radius: 16px; }
     .card h2 { font-size: 18px; margin-bottom: 14px; }
-    .card h2 .sub { font-size: 13.5px; }
-    .res-meta { font-size: 14px; }
-    .res-item .status-value { font-size: 14px; }
+    .card h2 .sub { font-size: 13.5px; margin-left: 10px; }
+    .res-meta { font-size: 15px; }
+    .res-item + .res-item { margin-left: 22px; }
+    .res-item .status-value { font-size: 15px; }
+    .res-item .dot { width: 10px; height: 10px; margin-right: 7px; }
     .hint { font-size: 14px; }
-    .status-row { padding: 12px 0; gap: 12px; }
+    .status-row { padding: 12px 0; }
+    .status-row > * + * { margin-left: 12px; }
     .dot { width: 11px; height: 11px; }
     .status-label, .status-value { font-size: 16px; }
     .field { margin-top: 16px; }
@@ -328,6 +353,7 @@
       font-size: 17px; padding: 13px 14px; border-radius: 12px;
     }
     .show-headers { font-size: 13.5px; }
+    .header-row { gap: 8px; }
     .header-row input { font-size: 15px; padding: 11px 12px; }
     .header-row .btn { font-size: 14.5px; padding: 10px 14px; min-height: 40px; }
     .switch-row { padding: 12px 0; }
@@ -336,26 +362,28 @@
     .switch { width: 54px; height: 30px; }
     .switch .track::after { width: 24px; height: 24px; }
     .switch input:checked + .track::after { transform: translateX(24px); }
-    .btn { font-size: 16px; padding: 12px 18px; border-radius: 12px; min-height: 46px; }
-    .btn-row { gap: 12px; margin-top: 18px; }
-    .btn-row .btn.primary { flex-basis: 180px; }
+    .btn { font-size: 16px; padding: 13px 20px; border-radius: 12px; min-height: 48px; }
+    .btn-row { margin: 18px -14px -14px 0; }
+    .btn-row .btn { margin: 0 14px 14px 0; }
+    #btn-add-header { margin-top: 12px; }
     details summary { font-size: 15px; padding: 12px 14px; }
     .details-body { font-size: 15px; }
     .details-body code { font-size: 13.5px; }
     pre.json { font-size: 14px; padding: 14px; max-height: 380px; }
-    .log-list { gap: 8px; }
+    .log-list > * + * { margin-top: 8px; }
     .log-item { font-size: 14px; padding: 9px 12px; }
+    .startup-log { font-size: 13px; }
     .field-table { font-size: 14px; }
     .field-table th, .field-table td { padding: 8px 6px; }
-    .modal { width: min(86vw, 980px); padding: 22px; }
+    .modal { width: 86vw; max-width: 980px; width: min(86vw, 980px); padding: 22px; }
     #toast { font-size: 16px; padding: 13px 22px; border-radius: 12px; }
     footer { font-size: 13.5px; margin-top: 26px; }
-    .contact-card { padding: 5px 11px 5px 8px; gap: 7px; }
+    .contact-card { margin-top: 10px; padding: 5px 11px 5px 8px; }
+    .contact-card > * + * { margin-left: 7px; }
     .contact-icon { width: 22px; height: 22px; border-radius: 7px; }
     .contact-icon svg { width: 13px; height: 13px; }
     .contact-type { font-size: 13.5px; }
     .contact-id { font-size: 13.5px; }
-    .contact-copy { font-size: 12.5px; padding: 2px 8px; }
   }
 
   /* 2560×1440 等更高分辨率车机屏再放大一档 */
@@ -364,37 +392,49 @@
     .wrap { max-width: 1960px; }
     header h1 { font-size: 28px; }
     .grid { gap: 24px; }
-    .col { gap: 24px; }
+    .col > * + * { margin-top: 24px; }
     .card { padding: 24px 26px 22px; }
-    .card h2 { font-size: 20px; }
+    .card h2 { font-size: 20px; margin-bottom: 16px; }
     .card h2 .sub, .hint { font-size: 15px; }
+    .res-meta { font-size: 17px; }
+    .res-item + .res-item { margin-left: 28px; }
+    .res-item .status-value { font-size: 17px; }
+    .res-item .dot { width: 11px; height: 11px; margin-right: 8px; }
     .status-row { padding: 14px 0; }
     .status-label, .status-value { font-size: 18px; }
+    .field { margin-top: 18px; }
     label.label { font-size: 16.5px; }
     input[type="text"], input[type="url"], input[type="password"], input[type="number"] {
       font-size: 19px; padding: 14px 16px;
     }
+    .show-headers { font-size: 15px; }
+    .header-row { gap: 10px; }
     .header-row input { font-size: 16.5px; }
-    .header-row .btn { font-size: 16px; min-height: 44px; }
+    .header-row .btn { font-size: 16.5px; min-height: 46px; }
+    .switch-row { padding: 14px 0; }
     .switch-text .t { font-size: 18px; }
     .switch-text .d { font-size: 15px; }
     .switch { width: 60px; height: 34px; }
     .switch .track::after { width: 28px; height: 28px; }
     .switch input:checked + .track::after { transform: translateX(26px); }
-    .btn { font-size: 17.5px; padding: 13px 20px; min-height: 50px; }
+    .btn { font-size: 18px; padding: 14px 22px; min-height: 54px; }
+    .btn-row { margin: 22px -16px -16px 0; }
+    .btn-row .btn { margin: 0 16px 16px 0; }
+    #btn-add-header { margin-top: 14px; }
     details summary, .details-body { font-size: 16.5px; }
     pre.json { font-size: 15.5px; max-height: 460px; }
     .log-item { font-size: 15.5px; }
+    .startup-log { font-size: 14.5px; }
     .field-table { font-size: 15.5px; }
-    .modal { width: min(80vw, 1140px); }
+    .modal { width: 80vw; max-width: 1140px; width: min(80vw, 1140px); }
     #toast { font-size: 18px; padding: 15px 26px; }
     footer { font-size: 15px; }
-    .contact-card { padding: 6px 12px 6px 9px; gap: 8px; }
+    .contact-card { margin-top: 12px; padding: 6px 12px 6px 9px; }
+    .contact-card > * + * { margin-left: 8px; }
     .contact-icon { width: 24px; height: 24px; border-radius: 7px; }
     .contact-icon svg { width: 14px; height: 14px; }
     .contact-type { font-size: 15px; }
     .contact-id { font-size: 15px; }
-    .contact-copy { font-size: 13.5px; padding: 2px 9px; }
   }
 </style>
 </head>
@@ -402,7 +442,7 @@
 <div class="wrap">
 
   <header>
-    <h1>XianYumEvReport</h1>
+    <h1>车机遥测</h1>
     <span class="spacer"></span>
     <span class="badge" id="verBadge">v—</span>
   </header>
@@ -416,8 +456,8 @@
       <section class="card" aria-labelledby="h-status">
         <h2 id="h-status">运行状态
           <span class="res-meta">
-            <span class="res-item"><span class="dot" id="dot-mem"></span>内存 <span class="status-value" id="v-mem">—</span></span>
-            <span class="res-item"><span class="dot" id="dot-cpu"></span>CPU <span class="status-value" id="v-cpu">—</span></span>
+            <span class="res-item"><span class="dot" id="dot-mem"></span>内存：<span class="status-value" id="v-mem">—</span></span>
+            <span class="res-item"><span class="dot" id="dot-cpu"></span>CPU：<span class="status-value" id="v-cpu">—</span></span>
           </span>
         </h2>
         <div class="status-row">
@@ -449,7 +489,7 @@
         <div class="btn-row">
           <button class="btn" id="btn-refresh" type="button">刷新状态</button>
           <button class="btn" id="btn-preview" type="button">数据预览 / 字段说明</button>
-          <button class="btn" id="btn-repoll" type="button" style="display:none">重启轮询</button>
+          <button class="btn" id="btn-startup-log" type="button">保活日志</button>
         </div>
       </section>
 
@@ -479,9 +519,8 @@
         <p class="hint" id="h-restore-note">固定开启（不可关闭）：DiLink 2606+ 固件重启会关闭 5555 端口，应用会自动通过系统无线调试重新拉起；需车机已连接 Wi-Fi。</p>
         <div class="btn-row">
           <button class="btn primary" id="btn-connect-adb" type="button">连接 ADB（同意授权）</button>
-          <button class="btn" id="btn-open-adb" type="button">打开 ADB 设置</button>
+          <button class="btn ghost" id="btn-adb-help" type="button">如何打开 ADB / 授权步骤</button>
         </div>
-        <button class="btn ghost" id="btn-adb-help" type="button" style="margin-top:8px;width:100%">如何打开 ADB / 授权步骤</button>
       </section>
 
     </div>
@@ -567,8 +606,7 @@
           </svg>
         </span>
         <span class="contact-type">微信</span>
-        <span class="contact-id" id="contact-wechat" title="点击复制微信号">80616059</span>
-        <button class="contact-copy" id="btn-copy-wechat" type="button">复制</button>
+        <span class="contact-id">80616059</span>
       </div>
     </div>
   </footer>
@@ -593,11 +631,12 @@
 
 <!-- 数据预览弹窗 -->
 <div class="modal-mask" id="preview-modal" role="dialog" aria-modal="true" aria-labelledby="h-payload">
-  <div class="modal">
+  <div class="modal modal-flex">
     <div class="modal-head">
       <h2 id="h-payload">数据预览 <span class="sub">最近一次上报的 JSON</span></h2>
       <button class="btn ghost" id="btn-modal-close" type="button">关闭</button>
     </div>
+    <div class="modal-scroll">
     <pre class="json" id="json-preview">{}</pre>
     <div class="log-list" id="log-list"></div>
     <details>
@@ -631,6 +670,49 @@
         <p style="margin-top:10px">没有数据或不适用的字段不会出现在 JSON 中。</p>
       </div>
     </details>
+    </div>
+  </div>
+</div>
+
+<!-- 启动 / 保活日志弹窗 -->
+<div class="modal-mask" id="startup-log-modal" role="dialog" aria-modal="true" aria-labelledby="h-startup-log">
+  <div class="modal modal-flex">
+    <div class="modal-head">
+      <h2 id="h-startup-log">启动 / 保活日志 <span class="sub">最近 24 条事件</span></h2>
+      <button class="btn ghost" id="btn-startup-log-close" type="button">关闭</button>
+    </div>
+    <div class="modal-scroll">
+      <pre class="startup-log" id="startup-log">暂无记录</pre>
+    </div>
+  </div>
+</div>
+
+<!-- 自启动提醒弹窗（首次安装 / 版本更新后首次打开） -->
+<div class="modal-mask" id="autostart-modal" role="dialog" aria-modal="true" aria-labelledby="h-autostart">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="h-autostart">建议允许自启动</h2>
+      <button class="btn ghost" id="btn-autostart-close" type="button">关闭</button>
+    </div>
+    <div class="details-body" style="padding:0">
+      <p>为保证车机重启后「车机遥测」能自动在后台运行，请在比亚迪自启动管理中允许本应用自启动，并关闭后台限制：</p>
+      <p><strong>DiLink 设置 → General → Disable background Apps → 车机遥测 → OFF</strong></p>
+      <p>如果自启动被禁止，车机可能结束后台服务，导致数据停止上报。</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="btn-open-autostart" type="button">打开自启动设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 导入配置弹窗：从下载目录列表中选择 -->
+<div class="modal-mask" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="h-import">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="h-import">选择要导入的配置 <span class="sub">下载目录中的 evreport-settings-*.json</span></h2>
+      <button class="btn ghost" id="btn-import-close" type="button">关闭</button>
+    </div>
+    <div class="log-list" id="import-list"></div>
   </div>
 </div>
 
@@ -646,12 +728,15 @@
    * 1) Android WebView 注入 window.AndroidBridge（@JavascriptInterface，方法均返回 JSON 字符串）：
    *    AndroidBridge.getState()               -> 状态快照 JSON（见 defaultState 结构）
    *    AndroidBridge.saveSettings(jsonStr)    -> {"ok":true} 或 {"ok":false,"error":"..."}
-   *    AndroidBridge.connectAdb()             -> {"ok":true}（异步握手，结果通过 getState 反映）
-   *    AndroidBridge.openAdbSettings()        -> 无返回，打开 DiLink 开发者/无线调试设置
+   *    AndroidBridge.connectAdb()             -> {"ok":true} 或 {"ok":false,"error":"..."}（同步等待握手完成）
    *    AndroidBridge.testSend(jsonStr)        -> {"ok":true,"code":200,"latencyMs":123}
-   *    AndroidBridge.restartPolling()         -> {"ok":true}
    *    AndroidBridge.exportSettings()         -> 无返回，系统文件选择器导出已保存配置（JSON），结果经 window.__showNotice 在页面轻提示
-   *    AndroidBridge.importSettings()         -> 无返回，系统文件选择器导入配置并覆盖当前设置，结果经 window.__showNotice 在页面轻提示
+   *    AndroidBridge.listImportFiles()        -> {"ok":true,"files":[{"uri":"...","name":"evreport-settings-xxx.json","time":1700000000000}]}
+   *    AndroidBridge.importSettingsFrom(uri)  -> {"ok":true} 或 {"ok":false,"error":"..."}；成功后原生重载页面并弹出「配置已导入」
+   *    AndroidBridge.shouldShowAutostartReminder() -> {"show":true,"version":"1.0.0"}（首次安装/版本更新后首次打开为 true）
+   *    AndroidBridge.dismissAutostartReminder() -> 无返回，记录当前版本已提醒
+   *    AndroidBridge.openAutostartSettings()  -> 无返回，跳转比亚迪自启动管理页（失败回退应用详情页）
+   *    AndroidBridge.getStartupLog()          -> {"ok":true,"lines":["12-27 20:10:00 服务启动（pid=1234）", ...]}（最近 24 条启动/保活事件）
    *    原生可随时调用 window.__applyNativeState(stateJson) 推送最新状态。
    *    页面不可见时原生会销毁 WebView：销毁前调用 window.__dumpDraft() 取未保存草稿（无草稿返回空串），
    *    重建页面加载完成后调用 window.__restoreDraft(draftJson) 回填。
@@ -661,7 +746,6 @@
    *    POST /api/settings         {"enabled":true,"url":"...","headers":[{"key":"Authorization","value":"Bearer xxx"}],"sendLocation":true,"capacityKwh":61.4,"carModel":""}
    *    POST /api/adb/connect
    *    POST /api/test-send        {"url":"...","headers":[{"key":"Authorization","value":"Bearer xxx"}],"sendLocation":true}
-   *    POST /api/polling/restart
    */
 
   var CADENCE = {
@@ -972,8 +1056,6 @@
     $('btn-test').disabled = busy;
     $('btn-export').disabled = busy;
     $('btn-import').disabled = busy;
-    $('btn-open-adb').disabled = busy;
-    $('btn-repoll').style.display = s.service.running ? 'none' : '';
 
     /* JSON 预览（按当前表单的坐标开关/容量/车型做本地投影） */
     renderPreview();
@@ -1105,10 +1187,15 @@
     $('btn-test').addEventListener('click', onTest);
     $('btn-export').addEventListener('click', onExport);
     $('btn-import').addEventListener('click', onImport);
-    $('btn-refresh').addEventListener('click', refreshState);
+    $('btn-refresh').addEventListener('click', function () {
+      refreshState().then(function () { toast('状态已刷新', 'ok'); });
+    });
+    $('btn-startup-log').addEventListener('click', openStartupLog);
+    $('btn-startup-log-close').addEventListener('click', closeStartupLog);
+    $('startup-log-modal').addEventListener('click', function (e) {
+      if (e.target === this) closeStartupLog();
+    });
     $('btn-connect-adb').addEventListener('click', onConnectAdb);
-    $('btn-open-adb').addEventListener('click', onOpenAdbSettings);
-    $('btn-repoll').addEventListener('click', onRestartPolling);
     $('btn-preview').addEventListener('click', openPreview);
     $('btn-modal-close').addEventListener('click', closePreview);
     $('preview-modal').addEventListener('click', function (e) {
@@ -1119,35 +1206,27 @@
     $('adb-help-modal').addEventListener('click', function (e) {
       if (e.target === this) closeAdbHelp();
     });
-    $('btn-copy-wechat').addEventListener('click', copyWechat);
-    $('contact-wechat').addEventListener('click', copyWechat);
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closePreview(); closeAdbHelp(); }
+    $('btn-import-close').addEventListener('click', closeImportPicker);
+    $('import-modal').addEventListener('click', function (e) {
+      if (e.target === this) closeImportPicker();
     });
-  }
-
-  function copyWechat() {
-    var text = $('contact-wechat').textContent.trim();
-    var done = function () { toast('微信号已复制：' + text, 'ok'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
-    } else {
-      fallbackCopy(text, done);
-    }
-  }
-
-  function fallbackCopy(text, done) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    var ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    document.body.removeChild(ta);
-    if (ok) done(); else toast('复制失败，请手动选择 ' + text, 'err');
+    $('btn-autostart-close').addEventListener('click', dismissAutostartReminder);
+    $('autostart-modal').addEventListener('click', function (e) {
+      if (e.target === this) dismissAutostartReminder();
+    });
+    $('btn-open-autostart').addEventListener('click', function () {
+      callBridge('openAutostartSettings').catch(function () { /* 忽略 */ });
+      dismissAutostartReminder();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closePreview();
+        closeAdbHelp();
+        closeImportPicker();
+        closeStartupLog();
+        dismissAutostartReminder();
+      }
+    });
   }
 
   function openPreview() {
@@ -1325,7 +1404,94 @@
 
   function onImport() {
     if (mode !== 'bridge') { toast('请在应用内使用导入', 'err'); return; }
-    callBridge('importSettings').catch(function (e) { toast(e.message || '导入失败', 'err'); });
+    callBridge('listImportFiles').then(function (res) {
+      if (!res || !res.ok) {
+        toast((res && res.error) || '读取下载目录失败', 'err');
+        return;
+      }
+      var files = Array.isArray(res.files) ? res.files : [];
+      if (!files.length) {
+        toast('下载目录里没有找到 evreport-settings-*.json', 'err');
+        return;
+      }
+      renderImportList(files);
+      $('import-modal').classList.add('show');
+    }).catch(function (e) {
+      toast(e.message || '读取下载目录失败', 'err');
+    });
+  }
+
+  function renderImportList(files) {
+    var box = $('import-list');
+    box.innerHTML = files.map(function (f) {
+      return '<div class="log-item import-item" data-uri="' + escapeHtml(f.uri || '') + '" role="button" tabindex="0">' +
+        '<span class="msg">' + escapeHtml(f.name || '') + '</span>' +
+        '<span class="idx">' + escapeHtml(fmtDateTime(f.time)) + '</span>' +
+        '</div>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.import-item'), function (row) {
+      var pick = function () { pickImportFile(row.getAttribute('data-uri')); };
+      row.addEventListener('click', pick);
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+    });
+  }
+
+  function pickImportFile(uri) {
+    closeImportPicker();
+    callBridge('importSettingsFrom', uri).then(function (res) {
+      if (!res || !res.ok) {
+        toast((res && res.error) || '导入失败', 'err');
+      }
+    }).catch(function (e) {
+      toast(e.message || '导入失败', 'err');
+    });
+  }
+
+  function closeImportPicker() {
+    $('import-modal').classList.remove('show');
+  }
+
+  /* 启动 / 保活诊断日志（仅 WebView 模式） */
+  function openStartupLog() {
+    $('startup-log-modal').classList.add('show');
+    refreshStartupLog();
+  }
+
+  function closeStartupLog() {
+    $('startup-log-modal').classList.remove('show');
+  }
+
+  function refreshStartupLog() {
+    if (mode !== 'bridge') return;
+    callBridge('getStartupLog').then(function (res) {
+      var lines = (res && res.lines) || [];
+      $('startup-log').textContent = lines.length ? lines.join('\n') : '暂无记录';
+    }).catch(function () { /* 忽略 */ });
+  }
+
+  function fmtDateTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  /* 首次安装 / 版本更新后首次打开：提示去比亚迪自启动管理允许自启动 */
+  function checkAutostartReminder() {
+    if (mode !== 'bridge') return;
+    callBridge('shouldShowAutostartReminder').then(function (res) {
+      if (res && res.show) $('autostart-modal').classList.add('show');
+    }).catch(function () { /* 忽略 */ });
+  }
+
+  function dismissAutostartReminder() {
+    var el = $('autostart-modal');
+    if (!el.classList.contains('show')) return;
+    el.classList.remove('show');
+    callBridge('dismissAutostartReminder').catch(function () { /* 忽略 */ });
   }
 
   function onConnectAdb() {
@@ -1338,7 +1504,7 @@
         state.adb.lastError = res.error || '连接失败';
         toast(state.adb.lastError, 'err');
       } else {
-        toast('已发起 ADB 连接，请在车机上点 Allow', 'ok');
+        toast('ADB 已连接', 'ok');
       }
       refreshState();
     };
@@ -1350,28 +1516,6 @@
       request('api/adb/connect', {}).then(finish).catch(function (e) {
         finish({ ok: false, error: e.message });
       });
-    }
-  }
-
-  function onOpenAdbSettings() {
-    if (mode === 'bridge') {
-      callBridge('openAdbSettings').catch(function (e) { toast(e.message, 'err'); });
-    } else {
-      request('api/adb/settings', {}).catch(function () { toast('无法打开设置', 'err'); });
-    }
-  }
-
-  function onRestartPolling() {
-    setBusy(true);
-    var finish = function () {
-      setBusy(false);
-      toast('已重启轮询', 'ok');
-      refreshState();
-    };
-    if (mode === 'bridge') {
-      callBridge('restartPolling').then(finish).catch(function (e) { setBusy(false); toast(e.message, 'err'); });
-    } else {
-      request('api/polling/restart', {}).then(finish).catch(function (e) { setBusy(false); toast(e.message, 'err'); });
     }
   }
 
@@ -1432,6 +1576,7 @@
       document.body.className = 'mode-' + m;
       render();
       refreshState();
+      checkAutostartReminder();
       setInterval(refreshState, 2000);
       setInterval(function () { if (!busy) render(); }, 2500);
     });

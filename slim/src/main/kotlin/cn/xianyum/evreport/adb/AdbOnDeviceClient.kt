@@ -92,10 +92,45 @@ class AdbOnDeviceClient(private val keyStore: AdbKeyStore) {
 
     private fun userIdOf(uid: Int): Int = if (uid <= 0) 0 else uid / PER_USER_RANGE
 
+    /**
+     * 经经典通道的 shell uid 写入应用自用的无障碍 Secure 设置（对应原版 helper 守护进程的
+     * `settings put secure` 路径），不依赖应用自身的 WRITE_SECURE_SETTINGS。
+     * 仅允许两个固定 key 与安全字符组成的值；socket 未连接时不主动握手，避免弹出 ADB 授权框。
+     */
+    suspend fun putAccessibilitySecureSetting(key: String, value: String): Boolean = withContext(Dispatchers.IO) {
+        if (key !in ACCESSIBILITY_SETTING_KEYS) {
+            Log.w(TAG, "putAccessibilitySecureSetting: refused key $key")
+            return@withContext false
+        }
+        if (value.length > MAX_SECURE_VALUE_LENGTH || !SECURE_VALUE_REGEX.matches(value)) {
+            Log.w(TAG, "putAccessibilitySecureSetting: refused value for $key")
+            return@withContext false
+        }
+        val p = protocol ?: return@withContext false
+        if (!p.isConnected()) return@withContext false
+        val cmd = "settings put secure $key '$value'"
+        try {
+            val out = runInterruptible { p.exec(cmd) }
+            if (out == null) {
+                Log.w(TAG, "putAccessibilitySecureSetting: transport error")
+                return@withContext false
+            }
+            if (out.isNotBlank()) Log.w(TAG, "putAccessibilitySecureSetting: settings answered: ${out.trim().take(300)}")
+            out.isBlank()
+        } catch (e: Exception) {
+            Log.w(TAG, "putAccessibilitySecureSetting failed: ${e.message}")
+            false
+        }
+    }
+
     companion object {
         private const val TAG = "AdbOnDevice"
         private const val PER_USER_RANGE = 100_000
+        private const val MAX_SECURE_VALUE_LENGTH = 4096
         private val WRITE_BARRIER_REGEX = Regex("""^service call autoservice [579] i32 \d+ i32 -?\d+$""")
         private val PACKAGE_NAME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$""")
+        private val ACCESSIBILITY_SETTING_KEYS = setOf("enabled_accessibility_services", "accessibility_enabled")
+        // 组件列表（pkg/.Cls 或 pkg/pkg.Cls 以冒号连接）只含这些字符；单引号由命令模板包住，不接受引号
+        private val SECURE_VALUE_REGEX = Regex("""^[A-Za-z0-9_.$/:]*$""")
     }
 }

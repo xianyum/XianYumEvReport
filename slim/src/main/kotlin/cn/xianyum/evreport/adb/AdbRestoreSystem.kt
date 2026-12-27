@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import cn.xianyum.evreport.StartupLog
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -69,6 +70,9 @@ interface AdbRestoreSystem {
     /** 经典 5555 端口能完成 ADB 握手时返回 true。 */
     suspend fun classicConnect(): Boolean
 
+    /** 经典端口当前是否已连接（不主动握手，避免触发 ADB 授权弹窗）。 */
+    suspend fun isClassicConnected(): Boolean = false
+
     /** 恢复前置检查（精简版没有 helper 守护进程，直接返回 true）。 */
     suspend fun ensureClassicReady(): Boolean
 
@@ -80,6 +84,9 @@ interface AdbRestoreSystem {
 
     /** 在应用进程内用 WRITE_SECURE_SETTINGS 写入无障碍服务列表，成功返回 true。 */
     fun enableAccessibilityServiceInProcess(): Boolean = true
+
+    /** 经典端口可用时经 shell uid 用 `settings` 命令启用无障碍服务（不依赖应用自身权限）；成功返回 true。 */
+    suspend fun enableAccessibilityServiceViaShell(): Boolean = false
 
     /** 轮询无障碍服务是否已绑定（绑定是异步的）。 */
     suspend fun awaitAccessibilityServiceBound(timeoutMs: Long): Boolean = isAccessibilityServiceBound()
@@ -117,6 +124,12 @@ interface AdbRestoreSystem {
 
     /** 车机 Android API 级别。 */
     fun sdkInt(): Int
+
+    /** 记录无障碍自愈诊断信息到设置页「保活日志」。 */
+    fun logA11y(event: String) {}
+
+    /** 当前无障碍相关 Secure 设置摘要（是否列出本服务 / 全局开关），用于日志排查。 */
+    fun a11ySettingsSummary(): String = ""
 }
 
 /** 车机上的真实实现（精简移植：去掉 helper 守护进程与 Hilt 注入）。 */
@@ -129,6 +142,19 @@ class AndroidAdbRestoreSystem(
     override fun hasWriteSecureSettings(): Boolean =
         context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
+
+    override fun logA11y(event: String) {
+        StartupLog.append(context, "无障碍: $event")
+    }
+
+    override fun a11ySettingsSummary(): String {
+        val cr = context.contentResolver
+        val list = runCatching { Settings.Secure.getString(cr, ENABLED_A11Y_SERVICES) }.getOrNull()
+        val on = runCatching { Settings.Secure.getInt(cr, ACCESSIBILITY_ENABLED, 0) }.getOrDefault(-1)
+        val target = canonicalComponent(AdbDialogAutoAllowService.COMPONENT)
+        val listed = list?.split(':')?.any { it.isNotEmpty() && canonicalComponent(it) == target } == true
+        return "listed=$listed enabled=$on"
+    }
 
     override suspend fun selfGrantWriteSecureSettings(): Boolean = runCatching {
         if (adbOnDeviceClient.connect().isFailure) return@runCatching false
@@ -292,6 +318,8 @@ class AndroidAdbRestoreSystem(
 
     override suspend fun classicConnect(): Boolean = adbOnDeviceClient.connect().isSuccess
 
+    override suspend fun isClassicConnected(): Boolean = adbOnDeviceClient.isConnected()
+
     override suspend fun ensureClassicReady(): Boolean = true
 
     private val a11yLock = Any()
@@ -315,6 +343,36 @@ class AndroidAdbRestoreSystem(
 
     /** 精简版没有 helper 守护进程：用进程内写入路径等价实现原版守护进程的启用与强制重绑。 */
     override suspend fun enableAccessibilityService(): Boolean = enableAccessibilityServiceInProcess()
+
+    /**
+     * 经经典通道的 shell uid 写入无障碍设置（对应原版 helper 守护进程的 `settings` 命令路径）：
+     * 不依赖应用自身 WRITE_SECURE_SETTINGS；经典端口不可用或写入被拒时返回 false。
+     */
+    override suspend fun enableAccessibilityServiceViaShell(): Boolean {
+        val component = AdbDialogAutoAllowService.COMPONENT
+        val target = canonicalComponent(component)
+        val cr = context.contentResolver
+        val current = Settings.Secure.getString(cr, ENABLED_A11Y_SERVICES).orEmpty()
+        val entries = current.split(':').filter { it.isNotEmpty() }
+        val alreadyListed = entries.any { canonicalComponent(it) == target }
+        val others = entries.filter { canonicalComponent(it) != target }
+        if (alreadyListed) {
+            if (!adbOnDeviceClient.putAccessibilitySecureSetting(ENABLED_A11Y_SERVICES, others.joinToString(":"))) {
+                return false
+            }
+            delay(A11Y_REBIND_PAUSE_MS)
+        }
+        val refreshed = Settings.Secure.getString(cr, ENABLED_A11Y_SERVICES).orEmpty()
+        val othersNow = refreshed.split(':').filter { it.isNotEmpty() && canonicalComponent(it) != target }
+        val targetList = (othersNow + component).joinToString(":")
+        if (!adbOnDeviceClient.putAccessibilitySecureSetting(ENABLED_A11Y_SERVICES, targetList)) return false
+        if (!adbOnDeviceClient.putAccessibilitySecureSetting(ACCESSIBILITY_ENABLED, "1")) return false
+        val after = Settings.Secure.getString(cr, ENABLED_A11Y_SERVICES).orEmpty().split(':')
+        val listed = after.any { it.isNotEmpty() && canonicalComponent(it) == target }
+        val on = Settings.Secure.getInt(cr, ACCESSIBILITY_ENABLED, 0) == 1
+        Log.i(TAG, "a11y via shell: others=${othersNow.size} listed=$listed accessibility_enabled=$on")
+        return listed && on
+    }
 
     /**
      * 在进程内写入无障碍服务列表（对应原版 A11yDaemon 的进程内路径）：组件已在列表中时先

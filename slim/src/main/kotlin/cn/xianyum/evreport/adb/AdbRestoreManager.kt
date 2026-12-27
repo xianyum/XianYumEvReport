@@ -72,9 +72,8 @@ class AdbRestoreManager(
 
     private val unsupportedLogged = AtomicBoolean(false)
 
-    // 每个进程最多尝试启用一次弹窗自动点击用的无障碍服务
-    @Volatile
-    private var a11yEnableAttempted = false
+    // 无障碍服务自愈串行化：同一时间只跑一轮验证与重试
+    private val a11yHealMutex = Mutex()
 
     /** 精简版固定开启。 */
     fun isEnabled(): Boolean = prefs.isEnabled()
@@ -415,22 +414,97 @@ class AdbRestoreManager(
 
     /**
      * 启用本应用的无障碍服务，以便下次开机时自动确认无线调试弹窗（框架在开机阶段、ADB 恢复前
-     * 就会根据 Secure 设置绑定无障碍服务）。已绑定时跳过；每进程最多尝试一次。
+     * 就会根据 Secure 设置绑定无障碍服务）。绑定是异步的，单次写入可能因开机 / 升级竞态丢失，
+     * 交给后台自愈循环验证真实绑定状态并重试。
      */
     private suspend fun ensureAccessibilityForDialog(gen: Int) {
         if (system.isAccessibilityServiceBound()) return
-        if (a11yEnableAttempted) {
-            Log.i(TAG, "a11y for dialog auto-allow: skipped: already attempted this process")
-            return
-        }
         if (abandoned(gen)) return
-        a11yEnableAttempted = true
-        runCatching { system.enableAccessibilityService() }
-            .onSuccess { Log.i(TAG, "a11y for dialog auto-allow: enabled=$it") }
-            .onFailure {
-                if (it is CancellationException) throw it
-                Log.w(TAG, "a11y for dialog auto-allow: enabled=false (${it.message})")
+        requestAccessibilitySelfHeal("restore")
+    }
+
+    /** 异步触发一轮无障碍服务自愈（与恢复尝试解耦，不占用恢复互斥锁）。 */
+    fun requestAccessibilitySelfHeal(reason: String) {
+        scope.launch {
+            runCatching { ensureAccessibilityServiceBound(reason) }
+                .onFailure { Log.w(TAG, "a11y self-heal ($reason) failed: ${it.message}") }
+        }
+    }
+
+    /**
+     * 验证并重试启用本应用的无障碍服务，直到框架真正绑定或重试耗尽（对应原版 GrantSelfHeal）：
+     * 系统对 Secure 设置的绑定是异步的，单次写入在开机 / 升级 / 权限刚授予等时机容易丢失。
+     */
+    suspend fun ensureAccessibilityServiceBound(reason: String) {
+        if (!a11yHealMutex.tryLock()) return
+        try {
+            // 记录每次自愈的起点，设置页「保活日志」可直接看到是否列出、是否有写权限、ADB 是否已连
+            system.logA11y(
+                "自愈($reason) 绑定=${system.isAccessibilityServiceBound()} ${system.a11ySettingsSummary()} " +
+                    "写权限=${system.hasWriteSecureSettings()} ADB=${system.isClassicConnected()}"
+            )
+            // 缺 WRITE_SECURE_SETTINGS 时先经经典 ADB 端口补自授权（密钥已信任时静默成功）。
+            // 老固件（Android 10，不支持无线调试恢复）不会走 attemptLocked，这里必须自己补授权，
+            // 否则进程内写无障碍设置永远失败。
+            if (!system.hasWriteSecureSettings() && !system.isClassicConnected()) {
+                val granted = runCatching { system.selfGrantWriteSecureSettings() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(false)
+                Log.i(TAG, "a11y self-heal ($reason): self-grant WRITE_SECURE_SETTINGS=$granted")
+                system.logA11y("补授权 WRITE_SECURE_SETTINGS=$granted")
             }
+            repeat(A11Y_SELF_HEAL_ATTEMPTS) { attempt ->
+                if (system.isAccessibilityServiceBound()) {
+                    if (attempt > 0) Log.i(TAG, "a11y self-heal ($reason): bound after ${attempt + 1} tries")
+                    return
+                }
+                val enabled = enableAccessibilityOnce()
+                Log.i(TAG, "a11y self-heal ($reason): try=${attempt + 1} enabled=$enabled")
+                if (enabled) {
+                    if (attempt == 0) system.logA11y("已写入无障碍设置，等待系统绑定")
+                    if (system.awaitAccessibilityServiceBound(A11Y_BIND_TIMEOUT_MS)) {
+                        Log.i(TAG, "a11y self-heal ($reason): bound after ${attempt + 1} tries")
+                        system.logA11y("无障碍服务已绑定（第${attempt + 1}次）")
+                        return
+                    }
+                } else if (!system.hasWriteSecureSettings() && !system.isClassicConnected()) {
+                    Log.i(TAG, "a11y self-heal ($reason): no WRITE_SECURE_SETTINGS and classic ADB not connected")
+                    system.logA11y("启用失败：无写权限且 ADB 未连接")
+                    return
+                } else if (attempt == 0) {
+                    system.logA11y("启用失败：进程内/补授权/Shell 均未成功")
+                }
+                system.sleep(A11Y_SELF_HEAL_DELAY_MS)
+            }
+            Log.w(TAG, "a11y self-heal ($reason): still not bound after $A11Y_SELF_HEAL_ATTEMPTS tries")
+            system.logA11y("$A11Y_SELF_HEAL_ATTEMPTS 次重试后仍未绑定 ${system.a11ySettingsSummary()}")
+        } finally {
+            a11yHealMutex.unlock()
+        }
+    }
+
+    /** 优先进程内写入；缺权限时经已连接的经典端口补自授权重试，仍失败再走 shell uid 的 settings 写入。 */
+    private suspend fun enableAccessibilityOnce(): Boolean {
+        val inProcess = runCatching { system.enableAccessibilityService() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(false)
+        if (inProcess) return true
+        if (!system.hasWriteSecureSettings() && system.isClassicConnected()) {
+            val granted = runCatching { system.selfGrantWriteSecureSettings() }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrDefault(false)
+            Log.i(TAG, "a11y self-heal: self-grant WRITE_SECURE_SETTINGS=$granted")
+            system.logA11y("补授权 WRITE_SECURE_SETTINGS=$granted")
+            if (granted) {
+                val retried = runCatching { system.enableAccessibilityService() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(false)
+                if (retried) return true
+            }
+        }
+        return runCatching { system.enableAccessibilityServiceViaShell() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(false)
     }
 
     /** 本次尝试到达 [gen] 后是否已失效（仅用于原版开关中途关闭的场景）。 */
@@ -502,22 +576,16 @@ class AdbRestoreManager(
 
     /**
      * 写入 `adb_wifi_enabled` 会弹出确认框，只有无障碍服务已绑定才能自动点击，因此写入前先
-     * 确保服务可用：优先进程内启用（无需 ADB），失败后再走系统级启用路径（精简版同为进程内路径）。
-     * 失败不致命，写入仍继续。
+     * 确保服务可用：进程内启用（无需 ADB）。失败不致命，写入仍继续。
      */
     private suspend fun ensureServiceBeforeDialog(gen: Int) {
         if (system.isAccessibilityServiceBound()) return
-        var enabled = system.enableAccessibilityServiceInProcess()
+        val enabled = runCatching { system.enableAccessibilityServiceInProcess() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(false)
         Log.i(TAG, "a11y before dialog: in-process enabled=$enabled")
-        if (!enabled && !a11yEnableAttempted) {
-            if (abandoned(gen)) return
-            a11yEnableAttempted = true
-            enabled = runCatching { system.enableAccessibilityService() }
-                .onFailure { if (it is CancellationException) throw it }
-                .getOrDefault(false)
-            Log.i(TAG, "a11y before dialog: fallback enabled=$enabled")
-        }
         if (!enabled) return
+        if (abandoned(gen)) return
         val bound = system.awaitAccessibilityServiceBound(A11Y_BIND_TIMEOUT_MS)
         Log.i(TAG, "a11y before dialog: bound=$bound")
     }
@@ -562,6 +630,10 @@ class AdbRestoreManager(
 
         /** 启用无障碍服务后等待框架绑定的最长时间。 */
         const val A11Y_BIND_TIMEOUT_MS = 6_000L
+
+        /** 无障碍服务自愈：验证真实绑定状态的重试次数与间隔（对应原版 GrantSelfHeal 的 6 × 5s）。 */
+        const val A11Y_SELF_HEAL_ATTEMPTS = 6
+        const val A11Y_SELF_HEAL_DELAY_MS = 5_000L
 
         /** NeedsDialog 判决后的重试节奏（毫秒），最后一个值重复使用。 */
         val RETRY_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L, 15_000L)

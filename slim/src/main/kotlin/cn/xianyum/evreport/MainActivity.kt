@@ -6,6 +6,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentName
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,9 +15,11 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
@@ -23,6 +27,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import cn.xianyum.evreport.adb.AdbConnectFailure
 import cn.xianyum.evreport.adb.AdbDialogAutoAllowService
 import cn.xianyum.evreport.service.BootReceiver
@@ -33,6 +38,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -53,6 +59,12 @@ class MainActivity : Activity() {
     private var webViewLoaded = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** 上次由设置页触发无障碍自愈的时间（elapsedRealtime），用于节流。 */
+    @Volatile private var lastA11yHealAtMs = 0L
+
+    /** 设置页 UI 状态偏好（上次提醒过的应用版本号等）。 */
+    private val uiPrefs by lazy { getSharedPreferences(PREFS_UI, MODE_PRIVATE) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestRuntimePermissions()
@@ -61,6 +73,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        retryAccessibilityIfNeeded()
         if (webView == null) attachWebView()
     }
 
@@ -125,10 +138,6 @@ class MainActivity : Activity() {
                 val error = writeSettingsExport(uri)
                 runOnUiThread { notifyPage(error ?: "配置已导出", ok = error == null) }
             }
-            REQ_IMPORT -> SlimApp.scope.launch {
-                val settings = readSettingsImport(uri)
-                runOnUiThread { applyImportedSettings(settings) }
-            }
         }
     }
 
@@ -139,31 +148,133 @@ class MainActivity : Activity() {
             type = "application/json"
             putExtra(Intent.EXTRA_TITLE, "evreport-settings-$stamp.json")
         }
-        runCatching { startActivityForResult(intent, REQ_EXPORT) }
-            .onFailure { notifyPage("没有可用的文件选择器", ok = false) }
+        // 部分车机固件裁掉了系统文件选择器（DocumentsUI），此时直接导出到下载目录
+        val launched = runCatching { startActivityForResult(intent, REQ_EXPORT) }.isSuccess
+        if (!launched) exportConfigToDownloads(stamp)
     }
 
-    private fun startConfigImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        runCatching { startActivityForResult(intent, REQ_IMPORT) }
-            .onFailure { notifyPage("没有可用的文件选择器", ok = false) }
-    }
+    private fun buildSettingsExportJson(): JSONObject = JSONObject()
+        .put("app", "XianYumEvReport")
+        .put("version", 1)
+        .put("exportedAt", System.currentTimeMillis() / 1000L)
+        .put("settings", SlimApp.get(applicationContext).settings.toJson())
 
     /** 导出已保存的设置（不含页面未保存的草稿）；返回 null 表示成功。 */
     private fun writeSettingsExport(uri: Uri): String? = try {
-        val json = JSONObject()
-            .put("app", "XianYumEvReport")
-            .put("version", 1)
-            .put("exportedAt", System.currentTimeMillis() / 1000L)
-            .put("settings", SlimApp.get(applicationContext).settings.toJson())
         val out = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("无法写入所选文件")
-        out.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+        out.use { it.write(buildSettingsExportJson().toString().toByteArray(Charsets.UTF_8)) }
         null
     } catch (e: Exception) {
         "导出失败：" + (e.message ?: "未知错误")
+    }
+
+    /** 无系统文件选择器时的导出：优先写入公共「下载」目录（MediaStore，无需存储权限），失败再写应用外部目录。 */
+    private fun exportConfigToDownloads(stamp: String) {
+        SlimApp.scope.launch {
+            val name = "evreport-settings-$stamp.json"
+            val bytes = buildSettingsExportJson().toString().toByteArray(Charsets.UTF_8)
+            val saved = writeToDownloads(name, bytes) ?: writeToAppExternal(name, bytes)
+            runOnUiThread {
+                if (saved != null) {
+                    notifyPage("已导出到 $saved", ok = true)
+                } else {
+                    notifyPage("导出失败：没有可用的存储位置", ok = false)
+                }
+            }
+        }
+    }
+
+    private fun writeToDownloads(name: String, bytes: ByteArray): String? = try {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/json")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            null
+        } else {
+            val out = contentResolver.openOutputStream(uri)
+            if (out == null) {
+                null
+            } else {
+                out.use { it.write(bytes) }
+                "${Environment.DIRECTORY_DOWNLOADS}/$name"
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun writeToAppExternal(name: String, bytes: ByteArray): String? = try {
+        val dir = getExternalFilesDir(null)
+        if (dir == null) {
+            null
+        } else {
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, name)
+            file.writeBytes(bytes)
+            file.absolutePath
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * 收集可导入的配置文件（下载目录里的 evreport-settings-*.json），返回
+     * {"ok":true,"files":[{"uri","name","time"}]}，按修改时间倒序。
+     * 车机没有可用的系统文件选择器（ACTION_OPEN_DOCUMENT 只会弹相册之类），改为应用内列表选择。
+     */
+    private fun collectImportFiles(): JSONObject {
+        val files = ArrayList<JSONObject>()
+        val seen = HashSet<String>()
+        fun add(uri: Uri, name: String, timeMs: Long) {
+            if (!seen.add(name)) return
+            files.add(JSONObject().put("uri", uri.toString()).put("name", name).put("time", timeMs))
+        }
+        // 1) MediaStore 下载集合（应用自己导出的文件无需存储权限即可查询）
+        runCatching {
+            val projection = arrayOf(
+                MediaStore.Downloads._ID,
+                MediaStore.Downloads.DISPLAY_NAME,
+                MediaStore.Downloads.DATE_MODIFIED,
+            )
+            contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Downloads.DISPLAY_NAME} LIKE ?",
+                arrayOf("evreport-settings%"),
+                "${MediaStore.Downloads.DATE_MODIFIED} DESC",
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DATE_MODIFIED)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameCol) ?: continue
+                    if (!name.endsWith(".json")) continue
+                    val uri = ContentUris.withAppendedId(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        cursor.getLong(idCol),
+                    )
+                    add(uri, name, cursor.getLong(dateCol) * 1000L)
+                }
+            }
+        }
+        // 2) 公共下载目录直接扫描（有存储权限时可看到从 U 盘/其他途径拷入的文件）
+        runCatching {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            dir.listFiles { file ->
+                file.isFile && file.name.startsWith("evreport-settings") && file.name.endsWith(".json")
+            }?.forEach { add(Uri.fromFile(it), it.name, it.lastModified()) }
+        }
+        // 3) 应用外部目录兜底（MediaStore 写入失败时的导出位置）
+        runCatching {
+            getExternalFilesDir(null)?.listFiles { file ->
+                file.isFile && file.name.startsWith("evreport-settings") && file.name.endsWith(".json")
+            }?.forEach { add(Uri.fromFile(it), it.name, it.lastModified()) }
+        }
+        val sorted = files.sortedByDescending { it.optLong("time", 0L) }
+        return JSONObject().put("ok", true).put("files", JSONArray(sorted))
     }
 
     /** 读取导入文件并取出设置对象；兼容带 settings 包装的导出文件与纯设置对象。 */
@@ -272,6 +383,12 @@ class MainActivity : Activity() {
         ) {
             wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+        // 列出/读取下载目录里从其他途径拷入的配置文件（Android 13+ 该权限不再授予，忽略即可）
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
         if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQ_PERMISSIONS)
     }
 
@@ -283,6 +400,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun getState(): String {
             val app = app()
+            // 页面轮询状态时顺带兜底重试无障碍自愈（内部节流），确保状态能自动翻成已开启
+            retryAccessibilityIfNeeded()
             return SlimState.stateJson(
                 app.settings,
                 app.restoreManager.state.value,
@@ -314,43 +433,35 @@ class MainActivity : Activity() {
             val application = app()
             SlimState.adbStatus = "CONNECTING"
             SlimState.adbError = ""
-            SlimApp.scope.launch {
-                val result = application.adbClient.connect()
-                if (result.isSuccess) {
-                    SlimState.adbStatus = "OK"
-                    SlimState.adbError = ""
-                    // 经典端口刚连通：触发一次恢复流程（自授予 WRITE_SECURE_SETTINGS、启用无障碍、关闭密钥过期）
-                    application.restoreManager.requestAttempt("settings")
-                } else {
-                    SlimState.adbStatus = when (application.adbClient.lastConnectFailure()) {
-                        AdbConnectFailure.AUTH_REJECTED -> "NO_ACCESS"
-                        AdbConnectFailure.UNREACHABLE -> "NOT_ENABLED"
-                        null -> "UNKNOWN"
-                    }
-                    SlimState.adbError = result.exceptionOrNull()?.message ?: "ADB 连接失败"
-                }
+            // 同步等待握手结果（JS 桥线程允许阻塞，与 testSend 一致），页面已先渲染「正在连接…」
+            val result = runBlocking {
+                runCatching { application.adbClient.connect() }.getOrElse { Result.failure(it) }
             }
-            return JSONObject().put("ok", true).toString()
-        }
-
-        @JavascriptInterface
-        fun openAdbSettings() {
-            runOnUiThread {
-                val opened = runCatching {
-                    startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                    true
-                }.getOrDefault(false)
-                if (!opened) {
-                    runCatching {
-                        startActivity(
-                            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                }
+            if (result.isSuccess) {
+                SlimState.adbStatus = "OK"
+                SlimState.adbError = ""
+                // 经典端口刚连通：触发一次恢复流程（自授予 WRITE_SECURE_SETTINGS、启用无障碍、关闭密钥过期）
+                application.restoreManager.requestAttempt("settings")
+                application.restoreManager.requestAccessibilitySelfHeal("adb_connected")
+                return JSONObject().put("ok", true).toString()
             }
+            val failure = application.adbClient.lastConnectFailure()
+            SlimState.adbStatus = when (failure) {
+                AdbConnectFailure.AUTH_REJECTED -> "NO_ACCESS"
+                AdbConnectFailure.UNREACHABLE -> "NOT_ENABLED"
+                null -> "UNKNOWN"
+            }
+            SlimState.adbError = result.exceptionOrNull()?.message ?: "ADB 连接失败"
+            if (failure == AdbConnectFailure.UNREACHABLE) {
+                // 5555 端口未开（重启后常见）：触发一次自动恢复，状态区会显示恢复进度
+                application.restoreManager.requestAttempt("settings")
+            }
+            val message = when (failure) {
+                AdbConnectFailure.AUTH_REJECTED -> "车机拒绝了 ADB 授权，请重新点击连接并在弹窗中点 Allow"
+                AdbConnectFailure.UNREACHABLE -> "ADB 端口 5555 未开启，已尝试自动恢复，请查看「重启后自动恢复 ADB」状态"
+                null -> "ADB 连接失败：" + SlimState.adbError
+            }
+            return JSONObject().put("ok", false).put("error", message).toString()
         }
 
         @JavascriptInterface
@@ -388,20 +499,78 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun restartPolling(): String {
-            TelemetryService.start(applicationContext)
-            return JSONObject().put("ok", true).toString()
-        }
-
-        @JavascriptInterface
         fun exportSettings() {
             runOnUiThread { startConfigExport() }
         }
 
+        /** 列出下载目录里可导入的配置文件，页面弹应用内列表供选择（不依赖系统文件选择器）。 */
         @JavascriptInterface
-        fun importSettings() {
-            runOnUiThread { startConfigImport() }
+        fun listImportFiles(): String = runCatching {
+            collectImportFiles().toString()
+        }.getOrElse {
+            JSONObject().put("ok", false).put("error", it.message ?: "读取下载目录失败").toString()
         }
+
+        /** 导入用户从列表选中的配置文件；成功后原生重载页面并弹出「配置已导入」。 */
+        @JavascriptInterface
+        fun importSettingsFrom(uriText: String): String {
+            val uri = runCatching { Uri.parse(uriText) }.getOrNull()
+            val settings = uri?.let { readSettingsImport(it) }
+            if (settings == null || (!settings.has("url") && !settings.has("headers"))) {
+                return JSONObject().put("ok", false).put("error", "导入失败：文件不是有效的配置文件").toString()
+            }
+            runOnUiThread { applyImportedSettings(settings) }
+            return JSONObject().put("ok", true).toString()
+        }
+
+        /** 首次安装或版本更新后首次打开时提示一次去比亚迪自启动管理允许自启动。 */
+        @JavascriptInterface
+        fun shouldShowAutostartReminder(): String {
+            val version = appVersionName()
+            val lastSeen = uiPrefs.getString(KEY_LAST_SEEN_VERSION, "")
+            return JSONObject()
+                .put("show", version.isNotEmpty() && lastSeen != version)
+                .put("version", version)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun dismissAutostartReminder() {
+            uiPrefs.edit().putString(KEY_LAST_SEEN_VERSION, appVersionName()).apply()
+        }
+
+        @JavascriptInterface
+        fun openAutostartSettings() {
+            runOnUiThread { openBydAutostartSettings() }
+        }
+
+        /** 启动/保活诊断日志（开机广播、服务启停、ADB 连接、闹钟拉起），供设置页排查重启后未上报。 */
+        @JavascriptInterface
+        fun getStartupLog(): String = runCatching {
+            JSONObject().put("ok", true).put("lines", JSONArray(StartupLog.read(applicationContext))).toString()
+        }.getOrElse {
+            JSONObject().put("ok", false).put("lines", JSONArray()).toString()
+        }
+    }
+
+    /** 跳转比亚迪自启动管理页；车机没有该页面时回退到本应用详情页并提示。 */
+    private fun openBydAutostartSettings() {
+        val opened = runCatching {
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                setClassName("com.byd.appstartmanagement", "com.byd.appstartmanagement.frame.AppStartManagement")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        }.isSuccess
+        if (opened) return
+        runCatching {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(fallback)
+        }
+        Toast.makeText(this, "未找到比亚迪自启动管理，已打开应用详情，请手动允许自启动", Toast.LENGTH_LONG).show()
     }
 
     @Volatile private var lastCpuTimeMs: Long = 0L
@@ -433,14 +602,27 @@ class MainActivity : Activity() {
         return percent.coerceIn(0.0, 100.0)
     }
 
-    /** 本应用的无障碍服务是否已在系统无障碍列表里启用。 */
+    /** 本应用的无障碍服务是否已在系统无障碍列表里启用（已连接也算，与恢复流程的判定一致）。 */
     private fun isAccessibilityServiceEnabled(): Boolean {
+        if (AdbDialogAutoAllowService.isConnected) return true
         val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
         val ours = ComponentName.unflattenFromString(AdbDialogAutoAllowService.COMPONENT) ?: return false
         return runCatching {
             am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 .any { ComponentName.unflattenFromString(it.id ?: "") == ours }
         }.getOrDefault(false)
+    }
+
+    /**
+     * 设置页可见/轮询时兜底触发一次无障碍自愈（节流 30 秒）：重启后系统绑定可能晚于开机那次自愈，
+     * 打开或停留在设置页时重新验证并尝试启用，状态会自动刷新为已开启。
+     */
+    private fun retryAccessibilityIfNeeded() {
+        if (isAccessibilityServiceEnabled()) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastA11yHealAtMs < A11Y_HEAL_RETRY_MS) return
+        lastA11yHealAtMs = now
+        SlimApp.get(applicationContext).restoreManager.requestAccessibilitySelfHeal("page")
     }
 
     /** 开机自启状态：BootReceiver 组件未被禁用、具备开机广播权限且系统能解析到该接收器。 */
@@ -508,13 +690,17 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_EXPORT = 1002
-        private const val REQ_IMPORT = 1003
         private const val SETTINGS_URL = "file:///android_asset/settings.html"
+        private const val PREFS_UI = "evreport_ui"
+        private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
 
         /** 导入配置文件的大小上限，避免误选大文件耗尽内存。 */
         private const val MAX_IMPORT_BYTES = 64 * 1024
 
         /** 等待页面吐出表单草稿的最长时间，超时即直接销毁 WebView。 */
         private const val DETACH_DRAFT_TIMEOUT_MS = 1_500L
+
+        /** 设置页触发无障碍自愈的最小间隔，避免频繁写系统设置。 */
+        private const val A11Y_HEAL_RETRY_MS = 30_000L
     }
 }

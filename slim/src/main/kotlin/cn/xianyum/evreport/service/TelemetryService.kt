@@ -1,6 +1,7 @@
 package cn.xianyum.evreport.service
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,11 +23,13 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import cn.xianyum.evreport.MainActivity
 import cn.xianyum.evreport.R
 import cn.xianyum.evreport.SlimApp
 import cn.xianyum.evreport.SlimState
+import cn.xianyum.evreport.StartupLog
 import cn.xianyum.evreport.adb.AdbConnectFailure
 import cn.xianyum.evreport.telemetry.TelemetrySender
 import cn.xianyum.evreport.vehicle.DiParsData
@@ -71,27 +74,54 @@ class TelemetryService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        stopping = false
         SlimState.serviceRunning = true
+        StartupLog.append(applicationContext, "服务启动（pid=${android.os.Process.myPid()}）")
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         acquireWakeLock()
         registerLocationUpdates()
         registerRestoreTriggers()
+        scheduleWatchdog(applicationContext)
         startLoop()
         // 服务启动（含开机自启）即触发一次自动恢复：经典端口可用时顺手完成自授权，
         // 端口被关闭时则走无线调试恢复 5555
-        SlimApp.get(applicationContext).restoreManager.requestAttempt("service_start")
+        val restoreManager = SlimApp.get(applicationContext).restoreManager
+        restoreManager.requestAttempt("service_start")
+        // 无障碍服务自愈与恢复流程解耦：系统绑定是异步的，需验证真实绑定状态并重试
+        restoreManager.requestAccessibilitySelfHeal("service_start")
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        stopping = false
+        // startForegroundService 每次调用都要求服务及时处于前台态；已在前台时重复调用无副作用
+        runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }
+        scheduleWatchdog(applicationContext)
+        return START_STICKY
+    }
+
+    /** 从最近任务划掉应用时，前台服务继续运行并补一次保活调度。 */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.i(TAG, "task removed, keeping foreground service alive")
+        StartupLog.append(applicationContext, "任务被划掉，保持服务")
+        runCatching { start(applicationContext) }
+        scheduleWatchdog(applicationContext)
+        super.onTaskRemoved(rootIntent)
+    }
 
     override fun onDestroy() {
         SlimState.serviceRunning = false
+        StartupLog.append(
+            applicationContext,
+            if (stopping) "服务主动停止" else "服务被销毁（非主动），3 秒后闹钟拉起",
+        )
         job?.cancel()
         scope.cancel()
         runCatching { locationManager?.removeUpdates(locationListener) }
         unregisterRestoreTriggers()
         releaseWakeLock()
+        // 非主动停止（被系统回收等）时用闹钟兜底拉起，配合 START_STICKY 保证常驻
+        if (!stopping) scheduleRestart(applicationContext)
         super.onDestroy()
     }
 
@@ -101,6 +131,7 @@ class TelemetryService : Service() {
         val app = SlimApp.get(applicationContext)
         job = scope.launch {
             var consecutiveNull = 0
+            var adbOnline = false
             while (isActive) {
                 // 未启用 Webhook：空转，不访问 ADB
                 if (!app.settings.webhookEnabled || app.settings.webhookUrl.isBlank()) {
@@ -112,6 +143,10 @@ class TelemetryService : Service() {
                 if (!app.adbClient.isConnected()) SlimState.adbStatus = "CONNECTING"
                 val reading = runCatching { app.reader.fetch() }.getOrNull()
                 if (reading == null) {
+                    if (adbOnline || consecutiveNull == 0) {
+                        StartupLog.append(applicationContext, "ADB 不可用，等待恢复")
+                        adbOnline = false
+                    }
                     updateAdbStatusAfterFailure(app)
                     // 首次失败立即触发一次自动恢复，之后每 6 次失败（约 2~3 分钟）再触发
                     if (consecutiveNull == 0 || consecutiveNull % 6 == 0) {
@@ -122,6 +157,10 @@ class TelemetryService : Service() {
                     continue
                 }
                 consecutiveNull = 0
+                if (!adbOnline) {
+                    adbOnline = true
+                    StartupLog.append(applicationContext, "ADB 已连接，开始上报")
+                }
                 if (SlimState.adbStatus != "OK") {
                     SlimState.adbStatus = "OK"
                     SlimState.adbError = ""
@@ -158,6 +197,7 @@ class TelemetryService : Service() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val trigger = if (intent?.action == Intent.ACTION_USER_PRESENT) "user_present" else "screen_on"
                 app.restoreManager.requestAttempt(trigger)
+                app.restoreManager.requestAccessibilitySelfHeal(trigger)
             }
         }
         val filter = IntentFilter().apply {
@@ -301,13 +341,61 @@ class TelemetryService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val IDLE_DELAY_MS = 3_000L
         private const val LOCATION_FRESH_MS = 60_000L
+        private const val ACTION_WATCHDOG = "cn.xianyum.evreport.action.WATCHDOG"
+        private const val ACTION_RESTART = "cn.xianyum.evreport.action.RESTART"
+        private const val WATCHDOG_REQUEST_CODE = 1001
+        private const val RESTART_REQUEST_CODE = 1002
+        private const val WATCHDOG_INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
+        private const val RESTART_DELAY_MS = 3_000L
+
+        /** 标记主动 stop()，避免 onDestroy 把主动停止又拉起来。 */
+        @Volatile
+        private var stopping = false
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TelemetryService::class.java))
         }
 
         fun stop(context: Context) {
+            stopping = true
             context.stopService(Intent(context, TelemetryService::class.java))
+        }
+
+        /** 每 15 分钟由系统闹钟兜底检查一次：服务若被杀，广播会重新拉起。 */
+        fun scheduleWatchdog(context: Context) {
+            runCatching {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    WATCHDOG_REQUEST_CODE,
+                    Intent(context, BootReceiver::class.java).setAction(ACTION_WATCHDOG),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                am.setInexactRepeating(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + WATCHDOG_INTERVAL_MS,
+                    WATCHDOG_INTERVAL_MS,
+                    pending,
+                )
+            }
+        }
+
+        /** 服务被非主动销毁或启动失败时延迟几秒用闹钟重新拉起（进程被杀后闹钟依然有效）。 */
+        fun scheduleRestart(context: Context) {
+            runCatching {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    RESTART_REQUEST_CODE,
+                    Intent(context, BootReceiver::class.java).setAction(ACTION_RESTART),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                am.set(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + RESTART_DELAY_MS,
+                    pending,
+                )
+            }
         }
     }
 }
