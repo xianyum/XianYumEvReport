@@ -21,6 +21,9 @@ object TelemetryPayload {
     private const val HVAC_SETPOINT_MIN = 15
     private const val HVAC_SETPOINT_MAX = 32
     private const val MAX_AUX_VOLTAGE = 20.0
+    private const val MAX_FUEL_PERCENT = 100
+    private const val MAX_RANGE_KM = 2000
+    private const val MAX_ENGINE_RPM = 10000
     private val DCFC_GUN_STATES = setOf(3, 4, 5)
 
     fun build(
@@ -30,6 +33,7 @@ object TelemetryPayload {
         extras: ChargingExtras?,
         location: Location?,
         sampleTimeMs: Long,
+        hybrid: Boolean = false,
     ): JSONObject? {
         // SOC 是唯一必需字段：没有 SOC 就不发送
         val soc = data.soc ?: return null
@@ -47,7 +51,15 @@ object TelemetryPayload {
             -(abs(hvVolt * hvAmp) / 1000.0).let { kw -> round(kw * 10) / 10 }
         } else null
         val sanePower = data.power?.takeIf { it in POWER_MIN_KW..POWER_MAX_KW }
-        val powerKw = chargePowerKw ?: sanePower ?: 0.0
+        // 原版行为：混动车只用电池包 V×A 作为功率，不采用发动机/电机 ENG_POW
+        val hybridPowerKw = if (hybrid && hvVolt != null && hvAmp != null) {
+            (hvVolt * hvAmp / 1000.0).let { kw -> round(kw * 10) / 10 }
+        } else null
+        val powerKw = if (hybrid) {
+            chargePowerKw ?: hybridPowerKw ?: 0.0
+        } else {
+            chargePowerKw ?: sanePower ?: 0.0
+        }
         telemetry.put("power", powerKw)
 
         hvVolt?.let { telemetry.put("voltage", it) }
@@ -75,6 +87,22 @@ object TelemetryPayload {
         // 12V 蓄电池电压：保留两位小数（fid 为 float，14.0V 会读到 14.000000953）
         data.voltage12v?.takeIf { it > 0.0 && it <= MAX_AUX_VOLTAGE }
             ?.let { telemetry.put("aux_voltage", round(it * 100) / 100.0) }
+
+        // 混动专属字段（与原版 WebhookHybridFields 一致，纯电车型这些字段为 null 不会出现）
+        data.fuelPercent?.takeIf { it in 0..MAX_FUEL_PERCENT }
+            ?.let { telemetry.put("fuel_percent", it) }
+        data.fuelRangeKm?.takeIf { it in 0..MAX_RANGE_KM }
+            ?.let { telemetry.put("fuel_range_km", it) }
+        data.fuelTotalL?.takeIf { it.isFinite() && it >= 0.0 }
+            ?.let { telemetry.put("fuel_total_l", it) }
+        data.evRangeKm?.takeIf { it in 0..MAX_RANGE_KM }
+            ?.let { telemetry.put("ev_range_km", it) }
+        data.mileageHevKm?.takeIf { it >= 0 }
+            ?.let { telemetry.put("odometer_hev_km", it) }
+        data.mileageEvKm?.takeIf { it >= 0 }
+            ?.let { telemetry.put("odometer_ev_km", it) }
+        data.engineRpm?.takeIf { it in 0..MAX_ENGINE_RPM }
+            ?.let { telemetry.put("engine_rpm", it) }
 
         if (location != null) {
             telemetry.put("lat", location.latitude)

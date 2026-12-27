@@ -75,7 +75,7 @@ interface AdbRestoreSystem {
     /** 无障碍服务是否真的已被系统绑定（Secure 设置列出但未运行的情况存在）。 */
     fun isAccessibilityServiceBound(): Boolean
 
-    /** 通过守护进程启用无障碍服务（精简版无守护进程，固定返回 false）。 */
+    /** 启用无障碍服务（原版经 helper 守护进程，精简版委托进程内写入路径）；成功返回 true。 */
     suspend fun enableAccessibilityService(): Boolean
 
     /** 在应用进程内用 WRITE_SECURE_SETTINGS 写入无障碍服务列表，成功返回 true。 */
@@ -313,8 +313,8 @@ class AndroidAdbRestoreSystem(
         }.getOrDefault(false)
     }
 
-    /** 精简版没有 helper 守护进程，进程内写入是唯一启用路径。 */
-    override suspend fun enableAccessibilityService(): Boolean = false
+    /** 精简版没有 helper 守护进程：用进程内写入路径等价实现原版守护进程的启用与强制重绑。 */
+    override suspend fun enableAccessibilityService(): Boolean = enableAccessibilityServiceInProcess()
 
     /**
      * 在进程内写入无障碍服务列表（对应原版 A11yDaemon 的进程内路径）：组件已在列表中时先

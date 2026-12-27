@@ -502,7 +502,7 @@ class AdbRestoreManager(
 
     /**
      * 写入 `adb_wifi_enabled` 会弹出确认框，只有无障碍服务已绑定才能自动点击，因此写入前先
-     * 确保服务可用：优先进程内启用（无需 ADB），失败后再走守护进程路径（精简版恒为 false）。
+     * 确保服务可用：优先进程内启用（无需 ADB），失败后再走系统级启用路径（精简版同为进程内路径）。
      * 失败不致命，写入仍继续。
      */
     private suspend fun ensureServiceBeforeDialog(gen: Int) {
@@ -515,7 +515,7 @@ class AdbRestoreManager(
             enabled = runCatching { system.enableAccessibilityService() }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(false)
-            Log.i(TAG, "a11y before dialog: daemon enabled=$enabled")
+            Log.i(TAG, "a11y before dialog: fallback enabled=$enabled")
         }
         if (!enabled) return
         val bound = system.awaitAccessibilityServiceBound(A11Y_BIND_TIMEOUT_MS)

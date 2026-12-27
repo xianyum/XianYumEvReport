@@ -11,8 +11,8 @@ data class FidEntry(
 )
 
 /**
- * 精简后的字段读取表（Leopard 3 固件已验证的 autoservice 地址）。
- * 只保留 Webhook 上报与发送节奏判定所需字段；完整 135 条见原项目 FidMap.kt。
+ * 字段读取表（Leopard 3 固件已验证的 autoservice 地址）。
+ * 保留 Webhook 上报与发送节奏判定所需字段；完整 135 条见原项目 FidMap.kt。
  *
  * 注意：tx=5/7 均为只读事务，与 AdbOnDeviceClient 的只读屏障一致。
  */
@@ -52,5 +52,20 @@ object FidMap {
         FidEntry("chargingCapacity",  1009, 666894360,  7, Decoder.FLOAT_KWH),
     )
 
-    val byField: Map<String, FidEntry> = (pollEntries + chargingEntries).associateBy { it.field }
+    /**
+     * 混动（DM-i/DM-p）专属字段：仅当 [VehicleKindMonitor] 确认为 HYBRID 后，每个 tick 才额外读取。
+     * 纯电车型不读取这些地址，避免 EV 上无意义的值（如 fuelTotalL=0.0）进入上报。
+     */
+    val hybridEntries: List<FidEntry> = listOf(
+        FidEntry("fuelPercent",   1014, 1246785600, 5, Decoder.INT_PERCENT),
+        FidEntry("fuelRangeKm",   1014, 1246773304, 5, Decoder.INT_RANGE_KM),
+        FidEntry("fuelTotalL",    1014, 1246760976, 7, Decoder.FLOAT_LITERS),
+        FidEntry("mileageHevKm",  1014, 1246773264, 5, Decoder.INT_RAW),
+        FidEntry("mileageEvKm",   1014, 1246773284, 5, Decoder.INT_RAW),
+        FidEntry("engineRpm",     1012, 339738642,  5, Decoder.INT_RPM),
+        FidEntry("evRangeKm",     1014, 1246765118, 5, Decoder.INT_RANGE_KM),
+    )
+
+    val byField: Map<String, FidEntry> =
+        (pollEntries + chargingEntries + hybridEntries).associateBy { it.field }
 }

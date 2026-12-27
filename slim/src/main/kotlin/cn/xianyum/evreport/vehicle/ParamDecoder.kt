@@ -1,6 +1,6 @@
 package cn.xianyum.evreport.vehicle
 
-/** 精简后的字段解码方式（只保留 Webhook 上报字段用到的类型）。 */
+/** 字段解码方式（覆盖 Webhook 上报字段用到的类型）。 */
 enum class Decoder {
     INT_RAW,
     INT_SCALED,
@@ -15,6 +15,12 @@ enum class Decoder {
     FLOAT_KW,
     FLOAT_KWH,
     FLOAT_AMP,
+    /** 续航 km；纯电车型在燃油续航上返回 2046 表示无值。 */
+    INT_RANGE_KM,
+    /** 发动机转速；纯电车型返回 8191 表示无发动机。 */
+    INT_RPM,
+    /** 升；0 是真实读数（尚未耗油的 DM-i），负值与浮点 sentinel 视为无值。 */
+    FLOAT_LITERS,
 }
 
 object ParamDecoder {
@@ -26,6 +32,8 @@ object ParamDecoder {
             Decoder.INT_PERCENT -> cleaned.takeIf { it in 0..100 }
             Decoder.INT_TEMP_C -> cleaned.takeIf { it in -50..80 }
             Decoder.INT_TEMP_C_OFS40 -> (cleaned - 40).takeIf { it in -50..80 }
+            Decoder.INT_RANGE_KM -> cleaned.takeIf { it != RANGE_ABSENT }
+            Decoder.INT_RPM -> cleaned.takeIf { it != RPM_ABSENT }
             else -> null
         }
     }
@@ -41,6 +49,18 @@ object ParamDecoder {
             val f = SentinelDecoder.parseFloatFromShellInt(rawInt) ?: return null
             f.toDouble()
         }
+        Decoder.FLOAT_LITERS -> {
+            val f = SentinelDecoder.parseFloatFromShellInt(rawInt) ?: return null
+            val d = f.toDouble()
+            when {
+                d < 0.0 -> null
+                d == 0.0 -> 0.0
+                else -> d
+            }
+        }
         else -> null
     }
+
+    private const val RANGE_ABSENT = 2046
+    private const val RPM_ABSENT = 8191
 }

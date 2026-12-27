@@ -10,6 +10,7 @@ import cn.xianyum.evreport.adb.AndroidAdbRestoreSystem
 import cn.xianyum.evreport.telemetry.TelemetrySender
 import cn.xianyum.evreport.telemetry.WebhookTelemetryClient
 import cn.xianyum.evreport.vehicle.AutoserviceClient
+import cn.xianyum.evreport.vehicle.VehicleKindMonitor
 import cn.xianyum.evreport.vehicle.VehicleReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,9 @@ class SlimApp : Application() {
         // 重启后自动恢复 ADB：固定开启，无前端开关（原版 AdbRestoreManager 精简移植）
         val restoreSystem = AndroidAdbRestoreSystem(this, keyStore, adbClient)
         restoreManager = AdbRestoreManager(AdbRestorePreferencesImpl(this), restoreSystem, scope)
-        reader = VehicleReader(AutoserviceClient(adbClient))
+        val autoservice = AutoserviceClient(adbClient)
+        val vehicleKindMonitor = VehicleKindMonitor(this, autoservice)
+        reader = VehicleReader(autoservice, vehicleKindMonitor)
         val http = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)

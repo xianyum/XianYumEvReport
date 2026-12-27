@@ -5,18 +5,27 @@ import kotlin.math.roundToInt
 /**
  * 通过 ADB 逐条读取 autoservice，组装成 DiParsData 快照。
  * 简化自原项目 NativeParsReader 的 fetchViaAdb + assembleSnapshot
- * （去掉 helper 批读守护进程与多车型 fid 目录解析，使用编译期常量地址）。
+ * （保留混动字段与 EV/HYBRID 车型识别；去掉 helper 批读守护进程与多车型 fid 目录解析，
+ * 使用编译期常量地址）。
  */
-class VehicleReader(private val autoservice: AutoserviceClient) {
+class VehicleReader(
+    private val autoservice: AutoserviceClient,
+    private val kindMonitor: VehicleKindMonitor,
+) {
 
     data class Reading(
         val data: DiParsData,
         val extras: ChargingExtras?,
         val measuredAtMs: Long,
+        val isHybrid: Boolean = false,
     )
 
     suspend fun fetch(): Reading? {
         if (!autoservice.isAvailable()) return null
+
+        // 与原版一致：只有确认是混动车型后才额外读取混动字段
+        kindMonitor.probeIfDue()
+        val isHybrid = kindMonitor.kind == VehicleKind.HYBRID
 
         val decoded = HashMap<String, Any?>()
         for (entry in FidMap.pollEntries) {
@@ -27,10 +36,25 @@ class VehicleReader(private val autoservice: AutoserviceClient) {
             }
             decoded[entry.field] = value
         }
+        if (isHybrid) {
+            for (entry in FidMap.hybridEntries) {
+                val value: Any? = when (entry.transact) {
+                    5 -> autoservice.getInt(entry.device, entry.fid)?.let { decodeTx5(entry, it) }
+                    7 -> readFloat(entry)
+                    else -> null
+                }
+                decoded[entry.field] = value
+            }
+        }
 
         val data = assemble(decoded) ?: return null
         val extras = if (data.chargeGunState in CHARGING_GUN_STATES) readChargingExtras() else null
-        return Reading(data = data, extras = extras, measuredAtMs = System.currentTimeMillis())
+        return Reading(
+            data = data,
+            extras = extras,
+            measuredAtMs = System.currentTimeMillis(),
+            isHybrid = isHybrid,
+        )
     }
 
     private fun decodeTx5(entry: FidEntry, raw: Int): Any? = when (entry.decoder) {
@@ -106,6 +130,13 @@ class VehicleReader(private val autoservice: AutoserviceClient) {
             hvVoltage = hvVoltage,
             hvCurrent = hvCurrent,
             batteryPowerW = FieldGuards.batteryPowerW(hvVoltage, hvCurrent),
+            fuelPercent = field<Int>("fuelPercent"),
+            fuelRangeKm = field<Int>("fuelRangeKm"),
+            fuelTotalL = field<Double>("fuelTotalL"),
+            mileageHevKm = field<Int>("mileageHevKm"),
+            mileageEvKm = field<Int>("mileageEvKm"),
+            engineRpm = field<Int>("engineRpm"),
+            evRangeKm = field<Int>("evRangeKm"),
         )
     }
 

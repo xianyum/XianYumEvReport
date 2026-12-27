@@ -1,6 +1,6 @@
 package cn.xianyum.evreport.vehicle
 
-/** 一次轮询得到的车辆快照（仅保留 Webhook 上报与发送节奏判定用到的字段）。 */
+/** 一次轮询得到的车辆快照（保留 Webhook 上报与发送节奏判定用到的字段）。 */
 data class DiParsData(
     val soc: Int?,
     val speed: Int?,
@@ -30,6 +30,14 @@ data class DiParsData(
     val hvVoltage: Int?,
     val hvCurrent: Double?,
     val batteryPowerW: Double?,
+    /** 以下仅混动车型（DM-i/DM-p）有值，纯电车型为 null。 */
+    val fuelPercent: Int? = null,
+    val fuelRangeKm: Int? = null,
+    val fuelTotalL: Double? = null,
+    val mileageHevKm: Int? = null,
+    val mileageEvKm: Int? = null,
+    val engineRpm: Int? = null,
+    val evRangeKm: Int? = null,
 )
 
 /** 充电窗口下额外读取的健康度与本次充电量。 */

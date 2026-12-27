@@ -36,6 +36,7 @@ class TelemetrySender(
             extras = reading.extras,
             location = location,
             sampleTimeMs = nowMs,
+            hybrid = reading.isHybrid,
         ) ?: return
         SlimState.payloadJson = payload.toString()
 
