@@ -6,6 +6,17 @@
 - 运行环境：DiLink 车机内置 Android WebView，内核很旧（**低于 Chromium 84/87**，大致 Chrome 66~83 区间）。
 - 目标：所有页面改动必须在旧内核上表现正常；桌面现代浏览器（Chrome/Edge）能正常渲染不代表车机能用。
 
+## 目标平台：Android 10（API 29，DiLink 3.0/4.0）
+
+- 车机系统按 **Android 10（API 29）** 开发与验证（`minSdk = 29`、`targetSdk = 29`）；不要按 Android 11+ 的 API 或行为做假设（如无线调试配对、强制分区存储、PackageInstaller 新接口等）。
+- 已知 Android 10 系统行为，写代码时必须考虑：
+  1. **无障碍绑定卡死**：应用进程在无障碍已绑定状态下被杀（覆盖安装、系统清理、重启）后，`AccessibilityManagerService` 会把组件卡在 `mBindingServices`，重写 Secure 设置无效，只能通过 `force-stop` 自身（`PackageMonitor.onHandleForceStop` 清理）或包更新/重启解除；恢复流程需 force-stop 后延迟发 `RECOVER` 广播重新拉起（带 `--include-stopped-packages --receiver-foreground`）。
+  2. **重启后无障碍常见状态**：`listed=true enabled=1` 但系统不绑定，需靠自愈 + 自恢复兜底，不能只依赖“写设置成功”。
+  3. **经典 ADB 5555 端口**：重启后通常仍可用，是重启恢复 ADB、自授予 `WRITE_SECURE_SETTINGS`、执行 `force-stop`/`am broadcast` 自恢复的通道；恢复逻辑必须保证经典端口可连。
+  4. **系统文件选择器可能缺失**：部分固件裁掉了 DocumentsUI，`ACTION_OPEN_DOCUMENT`/`ACTION_CREATE_DOCUMENT` 可能弹不出或只显示相册；导出/导入要能走公共下载目录（`requestLegacyExternalStorage="true"` + MediaStore/直接文件扫描），不要强依赖 SAF。
+  5. **后台限制**：应用被用户「强行停止 / 一键清理」后闹钟与广播被系统清除，普通应用无法自救；开机自启依赖比亚迪自启动管理白名单，不能假设 force-stop 后还能靠广播拉起。
+  6. **WebView 内核旧**：Android 10 出厂 WebView 约 Chrome 74~83，页面必须遵循下文 CSS/JS 限制。
+
 ## 已踩过的坑（旧内核实测症状）
 
 | 写法 | 旧内核表现 | 实际症状 |
