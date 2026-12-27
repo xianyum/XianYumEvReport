@@ -17,6 +17,8 @@
   - 自定义请求头：名称 / 值一行展示，可动态添加多组
   - 「立即测试发送」与「上报记录」查看，测试发送与正式上报同样更新最近一次发送状态
   - 最近一次上报的原始 JSON 可在「数据预览」弹窗中查看
+- **配置导出 / 导入**
+  - 设置页「导出配置」经系统文件选择器把已保存的配置存为 JSON；卸载重装后「导入配置」恢复（覆盖当前设置）
 - **单 HTML 设置页（WebView 桥接）**
   - 运行状态：ADB 通道、车辆数据、Webhook 上报、发送节奏、最近一次发送，以及标题行右侧的内存 / CPU 占用（每 2 秒刷新）
   - ADB 权限：当前权限、重启后自动恢复 ADB、无障碍服务状态、开机自启状态，「连接 ADB（同意授权）」「打开 ADB 设置」与授权步骤弹窗
@@ -75,11 +77,11 @@
 # 构建调试包（Windows 上请使用本机 Gradle 8.9 的 gradle.bat，或安装 Gradle 后执行 gradle）
 gradle :slim:assembleDebug
 
-# 生成的 APK
-slim/build/outputs/apk/debug/XianYumEvReport.apk
+# 生成的 APK（文件名带 versionName，如 XianYumEvReport-v1.0.0.apk）
+slim/build/outputs/apk/debug/XianYumEvReport-v1.0.0.apk
 
 # 安装并启动
-adb install -r slim/build/outputs/apk/debug/XianYumEvReport.apk
+adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.0.0.apk
 adb shell am start -n cn.xianyum.evreport/.MainActivity
 ```
 

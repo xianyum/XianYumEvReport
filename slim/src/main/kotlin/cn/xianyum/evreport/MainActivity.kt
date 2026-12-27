@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -32,6 +33,9 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 全部设置界面 = 单个 HTML（assets/settings.html），通过 WebView + AndroidBridge 与原生交互。
@@ -43,6 +47,10 @@ class MainActivity : Activity() {
 
     /** 离开页面时从 WebView 抓取的未保存表单草稿，重建页面后在 onPageFinished 回填。 */
     private var pendingDraft: String? = null
+
+    /** 等待页面加载完成后用页面居中轻提示展示的消息（导出 / 导入结果）。 */
+    private var pendingNotice: String? = null
+    private var webViewLoaded = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,20 +90,136 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    val draft = pendingDraft ?: return
-                    pendingDraft = null
-                    view.evaluateJavascript(
-                        "window.__restoreDraft && window.__restoreDraft(${JSONObject.quote(draft)})",
-                        null,
-                    )
+                    if (view !== webView) return
+                    val draft = pendingDraft
+                    if (draft != null) {
+                        pendingDraft = null
+                        view.evaluateJavascript(
+                            "window.__restoreDraft && window.__restoreDraft(${JSONObject.quote(draft)})",
+                            null,
+                        )
+                    }
+                    webViewLoaded = true
+                    val notice = pendingNotice
+                    if (notice != null) {
+                        pendingNotice = null
+                        view.evaluateJavascript("window.__showNotice && window.__showNotice(${JSONObject.quote(notice)})", null)
+                    }
                 }
             }
             addJavascriptInterface(Bridge(), "AndroidBridge")
         }
         webView = wv
+        webViewLoaded = false
         setContentView(wv)
-        wv.loadUrl("file:///android_asset/settings.html")
+        wv.loadUrl(SETTINGS_URL)
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQ_EXPORT -> SlimApp.scope.launch {
+                val error = writeSettingsExport(uri)
+                runOnUiThread { notifyPage(error ?: "配置已导出", ok = error == null) }
+            }
+            REQ_IMPORT -> SlimApp.scope.launch {
+                val settings = readSettingsImport(uri)
+                runOnUiThread { applyImportedSettings(settings) }
+            }
+        }
+    }
+
+    private fun startConfigExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "evreport-settings-$stamp.json")
+        }
+        runCatching { startActivityForResult(intent, REQ_EXPORT) }
+            .onFailure { notifyPage("没有可用的文件选择器", ok = false) }
+    }
+
+    private fun startConfigImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        runCatching { startActivityForResult(intent, REQ_IMPORT) }
+            .onFailure { notifyPage("没有可用的文件选择器", ok = false) }
+    }
+
+    /** 导出已保存的设置（不含页面未保存的草稿）；返回 null 表示成功。 */
+    private fun writeSettingsExport(uri: Uri): String? = try {
+        val json = JSONObject()
+            .put("app", "XianYumEvReport")
+            .put("version", 1)
+            .put("exportedAt", System.currentTimeMillis() / 1000L)
+            .put("settings", SlimApp.get(applicationContext).settings.toJson())
+        val out = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("无法写入所选文件")
+        out.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+        null
+    } catch (e: Exception) {
+        "导出失败：" + (e.message ?: "未知错误")
+    }
+
+    /** 读取导入文件并取出设置对象；兼容带 settings 包装的导出文件与纯设置对象。 */
+    private fun readSettingsImport(uri: Uri): JSONObject? = try {
+        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+            val buf = ByteArray(MAX_IMPORT_BYTES + 1)
+            var total = 0
+            while (total < buf.size) {
+                val read = input.read(buf, total, buf.size - total)
+                if (read < 0) break
+                total += read
+            }
+            buf.copyOf(total)
+        }
+        val root = bytes?.takeIf { it.size <= MAX_IMPORT_BYTES }?.let { JSONObject(String(it, Charsets.UTF_8)) }
+        root?.optJSONObject("settings") ?: root
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun applyImportedSettings(settings: JSONObject?) {
+        if (settings == null || (!settings.has("url") && !settings.has("headers"))) {
+            notifyPage("导入失败：文件不是有效的配置文件", ok = false)
+            return
+        }
+        val error = SlimApp.get(applicationContext).settings.applyJson(settings)
+        if (error != null) {
+            notifyPage("导入失败：$error", ok = false)
+            return
+        }
+        TelemetryService.start(applicationContext)
+        // 导入覆盖后丢弃离开前的未保存草稿，并让页面按新配置重载（提示在重载完成后弹出）
+        pendingDraft = null
+        webView?.let {
+            webViewLoaded = false
+            it.loadUrl(SETTINGS_URL)
+        }
+        notifyPage("配置已导入", ok = true)
+    }
+
+    /** 用页面内的居中轻提示展示结果；页面尚未加载完成时暂存，等 onPageFinished 再弹出。 */
+    private fun notifyPage(message: String, ok: Boolean) {
+        val notice = JSONObject().put("message", message).put("kind", if (ok) "ok" else "err").toString()
+        val wv = webView
+        if (wv != null && webViewLoaded) {
+            wv.evaluateJavascript("window.__showNotice && window.__showNotice(${JSONObject.quote(notice)})", null)
+        } else {
+            pendingNotice = notice
+        }
+    }
+
+    /** 应用版本号，取自 build.gradle.kts 的 versionName，由设置页标题栏展示。 */
+    @Suppress("DEPRECATION")
+    private fun appVersionName(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName
+    }.getOrNull().orEmpty()
 
     /**
      * 页面不可见即销毁 WebView：Chromium 内核与渲染进程在设置页打开过后会常驻整个进程生命周期，
@@ -104,6 +228,7 @@ class MainActivity : Activity() {
     private fun detachWebView() {
         val wv = webView ?: return
         webView = null
+        webViewLoaded = false
         var destroyed = false
         val destroy = {
             if (!destroyed) {
@@ -165,6 +290,7 @@ class MainActivity : Activity() {
                 isBootAutoStartEnabled(),
                 currentMemoryMb(),
                 currentCpuPercent(),
+                appVersionName(),
             ).toString()
         }
 
@@ -265,6 +391,16 @@ class MainActivity : Activity() {
         fun restartPolling(): String {
             TelemetryService.start(applicationContext)
             return JSONObject().put("ok", true).toString()
+        }
+
+        @JavascriptInterface
+        fun exportSettings() {
+            runOnUiThread { startConfigExport() }
+        }
+
+        @JavascriptInterface
+        fun importSettings() {
+            runOnUiThread { startConfigImport() }
         }
     }
 
@@ -371,6 +507,12 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PERMISSIONS = 1001
+        private const val REQ_EXPORT = 1002
+        private const val REQ_IMPORT = 1003
+        private const val SETTINGS_URL = "file:///android_asset/settings.html"
+
+        /** 导入配置文件的大小上限，避免误选大文件耗尽内存。 */
+        private const val MAX_IMPORT_BYTES = 64 * 1024
 
         /** 等待页面吐出表单草稿的最长时间，超时即直接销毁 WebView。 */
         private const val DETACH_DRAFT_TIMEOUT_MS = 1_500L

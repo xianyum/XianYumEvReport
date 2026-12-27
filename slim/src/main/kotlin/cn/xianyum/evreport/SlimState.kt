@@ -66,6 +66,7 @@ object SlimState {
         autoStartEnabled: Boolean = false,
         memoryMb: Double = 0.0,
         cpuPercent: Double = 0.0,
+        appVersion: String = "",
     ): JSONObject {
         val adb = JSONObject()
             .put("status", adbStatus)
@@ -89,6 +90,7 @@ object SlimState {
             .put("payload", parseObject(payloadJson))
             .put("lastPayload", parseObject(lastSentPayloadJson))
         return JSONObject()
+            .put("version", appVersion)
             .put("adb", adb)
             .put("service", service)
             .put("settings", settings.toJson())

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>XianYum车机上报 · 设置</title>
+<title>XianYumEvReport · 设置</title>
 <style>
   :root {
     --bg: #0d1117;
@@ -361,8 +361,9 @@
 <div class="wrap">
 
   <header>
-    <h1>XianYum车机上报</h1>
+    <h1>XianYumEvReport</h1>
     <span class="spacer"></span>
+    <span class="badge" id="verBadge">v—</span>
     <span class="badge" id="modeBadge">检测中</span>
   </header>
 
@@ -508,6 +509,8 @@
         <div class="btn-row">
           <button class="btn primary" id="btn-save" type="button">保存设置</button>
           <button class="btn" id="btn-test" type="button">立即测试发送</button>
+          <button class="btn" id="btn-export" type="button">导出配置</button>
+          <button class="btn" id="btn-import" type="button">导入配置</button>
         </div>
       </section>
 
@@ -596,6 +599,8 @@
    *    AndroidBridge.openAdbSettings()        -> 无返回，打开 DiLink 开发者/无线调试设置
    *    AndroidBridge.testSend(jsonStr)        -> {"ok":true,"code":200,"latencyMs":123}
    *    AndroidBridge.restartPolling()         -> {"ok":true}
+   *    AndroidBridge.exportSettings()         -> 无返回，系统文件选择器导出已保存配置（JSON），结果经 window.__showNotice 在页面轻提示
+   *    AndroidBridge.importSettings()         -> 无返回，系统文件选择器导入配置并覆盖当前设置，结果经 window.__showNotice 在页面轻提示
    *    原生可随时调用 window.__applyNativeState(stateJson) 推送最新状态。
    *    页面不可见时原生会销毁 WebView：销毁前调用 window.__dumpDraft() 取未保存草稿（无草稿返回空串），
    *    重建页面加载完成后调用 window.__restoreDraft(draftJson) 回填。
@@ -639,6 +644,7 @@
   var defaultState = function () {
     var s = defaultSettings();
     return {
+      version: '',
       adb: { status: 'UNKNOWN', connected: false, lastError: '', restoreEnabled: true, restoreNote: '', restoreStatus: 'idle', a11yEnabled: false, autoStart: false },
       service: {
         running: false,
@@ -754,6 +760,7 @@
   /* ---------- 状态应用 ---------- */
   function applyState(next) {
     if (!next || typeof next !== 'object') return;
+    if (typeof next.version === 'string' && next.version) state.version = next.version;
     if (next.adb) {
       state.adb.status = next.adb.status || 'UNKNOWN';
       state.adb.connected = !!next.adb.connected;
@@ -808,6 +815,9 @@
   function render() {
     var s = state;
     var adb = ADB_LABELS[s.adb.status] || ADB_LABELS.UNKNOWN;
+
+    /* 版本号（来自原生 PackageManager.versionName，浏览器预览时显示占位） */
+    $('verBadge').textContent = s.version ? 'v' + s.version : 'v—';
 
     /* ADB */
     setDot('dot-adb', adb.cls);
@@ -909,6 +919,8 @@
     $('btn-connect-adb').disabled = busy;
     $('btn-save').disabled = busy;
     $('btn-test').disabled = busy;
+    $('btn-export').disabled = busy;
+    $('btn-import').disabled = busy;
     $('btn-open-adb').disabled = busy;
     $('btn-repoll').style.display = s.service.running ? 'none' : '';
 
@@ -1040,6 +1052,8 @@
 
     $('btn-save').addEventListener('click', onSave);
     $('btn-test').addEventListener('click', onTest);
+    $('btn-export').addEventListener('click', onExport);
+    $('btn-import').addEventListener('click', onImport);
     $('btn-refresh').addEventListener('click', refreshState);
     $('btn-connect-adb').addEventListener('click', onConnectAdb);
     $('btn-open-adb').addEventListener('click', onOpenAdbSettings);
@@ -1227,6 +1241,16 @@
     }
   }
 
+  function onExport() {
+    if (mode !== 'bridge') { toast('请在应用内使用导出', 'err'); return; }
+    callBridge('exportSettings').catch(function (e) { toast(e.message || '导出失败', 'err'); });
+  }
+
+  function onImport() {
+    if (mode !== 'bridge') { toast('请在应用内使用导入', 'err'); return; }
+    callBridge('importSettings').catch(function (e) { toast(e.message || '导入失败', 'err'); });
+  }
+
   function onConnectAdb() {
     setBusy(true);
     state.adb.status = 'CONNECTING';
@@ -1285,6 +1309,12 @@
   window.__applyNativeState = function (json) {
     var st = parseJsonSafe(json);
     if (st) applyState(st);
+  };
+
+  /* 原生推送的居中轻提示（导出 / 导入结果等）：{"message":"...","kind":"ok"|"err"} */
+  window.__showNotice = function (json) {
+    var n = parseJsonSafe(json);
+    if (n && n.message) toast(n.message, n.kind || 'ok');
   };
 
   /* WebView 不可见即销毁：离开前抓取未保存的表单草稿，重建页面后由原生回填 */

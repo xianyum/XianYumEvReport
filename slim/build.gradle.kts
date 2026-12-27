@@ -42,25 +42,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-    packaging {
-        resources {
-            // BouncyCastle 及其传递依赖 jspecify 自带重复的 META-INF 条目，打包器会报冲突；
-            // META-INF/versions 下的 JPMS/OSGi 元数据 Android 完全不使用，统一排除
-            excludes += setOf(
-                "META-INF/LICENSE.md",
-                "META-INF/NOTICE.md",
-                "META-INF/versions/**",
-            )
-        }
-    }
 }
 
 androidComponents {
     onVariants { variant ->
+        // 输出文件名带上 versionName，例如 XianYumEvReport-v1.0.0.apk
+        val apkName = "XianYumEvReport-v${android.defaultConfig.versionName ?: "unknown"}.apk"
         variant.outputs.forEach { output ->
             if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                output.outputFileName.set("XianYumEvReport.apk")
+                output.outputFileName.set(apkName)
             }
         }
     }
@@ -69,6 +59,4 @@ androidComponents {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    // 重启后自动恢复 ADB：为无线调试的 TLS(STLS) 握手生成自签名证书
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
 }
