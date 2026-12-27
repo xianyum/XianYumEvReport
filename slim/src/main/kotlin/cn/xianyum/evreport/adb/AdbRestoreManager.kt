@@ -474,7 +474,7 @@ class AdbRestoreManager(
                 } else if (attempt == 0) {
                     system.logA11y("启用失败：进程内/补授权/Shell 均未成功")
                 }
-                system.sleep(A11Y_SELF_HEAL_DELAY_MS)
+                if (attempt < A11Y_SELF_HEAL_ATTEMPTS - 1) system.sleep(A11Y_SELF_HEAL_DELAY_MS)
             }
             Log.w(TAG, "a11y self-heal ($reason): still not bound after $A11Y_SELF_HEAL_ATTEMPTS tries")
             val summary = system.a11ySettingsSummary()
@@ -642,7 +642,7 @@ class AdbRestoreManager(
         const val A11Y_BIND_TIMEOUT_MS = 6_000L
 
         /** 无障碍服务自愈：验证真实绑定状态的重试次数与间隔（对应原版 GrantSelfHeal 的 6 × 5s）。 */
-        const val A11Y_SELF_HEAL_ATTEMPTS = 6
+        const val A11Y_SELF_HEAL_ATTEMPTS = 2
         const val A11Y_SELF_HEAL_DELAY_MS = 5_000L
 
         /** NeedsDialog 判决后的重试节奏（毫秒），最后一个值重复使用。 */

@@ -160,6 +160,8 @@ class TelemetryService : Service() {
                 if (!adbOnline) {
                     adbOnline = true
                     StartupLog.append(applicationContext, "ADB 已连接，开始上报")
+                    // ADB 恢复后补一次无障碍自愈：覆盖安装/重启后卡在未绑定、且此前无 ADB 通道无法 force-stop 恢复的情况
+                    app.restoreManager.requestAccessibilitySelfHeal("adb_connected")
                 }
                 if (SlimState.adbStatus != "OK") {
                     SlimState.adbStatus = "OK"

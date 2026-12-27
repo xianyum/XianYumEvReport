@@ -125,7 +125,8 @@ class AdbOnDeviceClient(private val keyStore: AdbKeyStore) {
 
     /**
      * 无障碍绑定卡死恢复（Android 10 mBindingServices 已知问题）：经经典端口先挂一个后台子 shell，
-     * 2 秒后向已导出的 BootReceiver 发 RECOVER 广播（`--include-stopped-packages` 允许送达已停止应用），
+     * 1 秒后向已导出的 BootReceiver 发 RECOVER 广播（`--include-stopped-packages` 允许送达已停止应用，
+     * `--receiver-foreground` 避免快速开机后广播排在其它应用 BOOT_COMPLETED 之后），
      * 再 force-stop 本应用清掉框架里的绑定残留。本进程会被立刻杀死，重启后由该广播拉起服务。
      */
     suspend fun forceStopAndRecover(packageName: String): Boolean = withContext(Dispatchers.IO) {
@@ -135,8 +136,8 @@ class AdbOnDeviceClient(private val keyStore: AdbKeyStore) {
         }
         val p = protocol ?: return@withContext false
         if (!p.isConnected()) return@withContext false
-        val cmd = "(nohup sh -c 'sleep 2; am broadcast -a $RECOVER_ACTION " +
-            "-n $packageName/.service.BootReceiver --include-stopped-packages' >/dev/null 2>&1 &); " +
+        val cmd = "(nohup sh -c 'sleep 1; am broadcast --include-stopped-packages --receiver-foreground " +
+            "-a $RECOVER_ACTION -n $packageName/.service.BootReceiver' >/dev/null 2>&1 &); " +
             "am force-stop $packageName"
         try {
             p.exec(cmd)
