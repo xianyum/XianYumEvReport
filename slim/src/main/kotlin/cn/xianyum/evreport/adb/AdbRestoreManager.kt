@@ -477,7 +477,17 @@ class AdbRestoreManager(
                 system.sleep(A11Y_SELF_HEAL_DELAY_MS)
             }
             Log.w(TAG, "a11y self-heal ($reason): still not bound after $A11Y_SELF_HEAL_ATTEMPTS tries")
-            system.logA11y("$A11Y_SELF_HEAL_ATTEMPTS 次重试后仍未绑定 ${system.a11ySettingsSummary()}")
+            val summary = system.a11ySettingsSummary()
+            system.logA11y("$A11Y_SELF_HEAL_ATTEMPTS 次重试后仍未绑定 $summary")
+            // Android 10 已知问题：进程在绑定态被杀后，组件卡在 AccessibilityManagerService 的
+            // mBindingServices 里，重写 Secure 设置无效，只能 force-stop 自己清状态后重新拉起。
+            if (summary.contains("listed=true") && summary.contains("enabled=1") && system.isClassicConnected()) {
+                system.logA11y("绑定卡死，执行 force-stop 自恢复（约 2 秒后自动拉起）")
+                val sent = runCatching { system.recoverAccessibilityBinding() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(false)
+                if (!sent) system.logA11y("自恢复未发出（冷却中或 ADB 已断开）")
+            }
         } finally {
             a11yHealMutex.unlock()
         }

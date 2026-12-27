@@ -130,6 +130,12 @@ interface AdbRestoreSystem {
 
     /** 当前无障碍相关 Secure 设置摘要（是否列出本服务 / 全局开关），用于日志排查。 */
     fun a11ySettingsSummary(): String = ""
+
+    /**
+     * 无障碍绑定卡死恢复：经经典端口 force-stop 自身清掉框架绑定残留并延迟广播拉起。
+     * 本进程会被立刻杀死；成功发出返回 true（带 10 分钟冷却）。
+     */
+    suspend fun recoverAccessibilityBinding(): Boolean = false
 }
 
 /** 车机上的真实实现（精简移植：去掉 helper 守护进程与 Hilt 注入）。 */
@@ -154,6 +160,19 @@ class AndroidAdbRestoreSystem(
         val target = canonicalComponent(AdbDialogAutoAllowService.COMPONENT)
         val listed = list?.split(':')?.any { it.isNotEmpty() && canonicalComponent(it) == target } == true
         return "listed=$listed enabled=$on"
+    }
+
+    override suspend fun recoverAccessibilityBinding(): Boolean {
+        if (!adbOnDeviceClient.isConnected()) return false
+        val now = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(A11Y_RECOVERY_PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getLong(KEY_A11Y_RECOVERY_AT, 0L)
+        if (now - last in 0L until A11Y_RECOVERY_COOLDOWN_MS) {
+            Log.i(TAG, "a11y recovery suppressed, cooldown ${(now - last) / 1000}s")
+            return false
+        }
+        prefs.edit().putLong(KEY_A11Y_RECOVERY_AT, now).apply()
+        return adbOnDeviceClient.forceStopAndRecover(context.packageName)
     }
 
     override suspend fun selfGrantWriteSecureSettings(): Boolean = runCatching {
@@ -547,6 +566,10 @@ class AndroidAdbRestoreSystem(
         private const val ADB_TLS_PORT_PROP = "service.adb.tls.port"
         // Wi-Fi 已连接但拿不到网络标识（无定位权限/BSSID 被屏蔽）时，退化为「某网络」
         private const val UNKNOWN_NETWORK = "wifi"
+        // 无障碍绑定卡死自恢复（force-stop + 拉起）的冷却记录，避免反复重启应用
+        private const val A11Y_RECOVERY_PREFS = "evreport_a11y_recovery"
+        private const val KEY_A11Y_RECOVERY_AT = "last_at"
+        private const val A11Y_RECOVERY_COOLDOWN_MS = 10 * 60 * 1000L
         private const val TAG = "AdbRestore"
     }
 }

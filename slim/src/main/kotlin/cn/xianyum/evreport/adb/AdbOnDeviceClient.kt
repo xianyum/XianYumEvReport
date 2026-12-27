@@ -123,10 +123,35 @@ class AdbOnDeviceClient(private val keyStore: AdbKeyStore) {
         }
     }
 
+    /**
+     * 无障碍绑定卡死恢复（Android 10 mBindingServices 已知问题）：经经典端口先挂一个后台子 shell，
+     * 2 秒后向已导出的 BootReceiver 发 RECOVER 广播（`--include-stopped-packages` 允许送达已停止应用），
+     * 再 force-stop 本应用清掉框架里的绑定残留。本进程会被立刻杀死，重启后由该广播拉起服务。
+     */
+    suspend fun forceStopAndRecover(packageName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!PACKAGE_NAME_REGEX.matches(packageName)) {
+            Log.w(TAG, "forceStopAndRecover: refused package $packageName")
+            return@withContext false
+        }
+        val p = protocol ?: return@withContext false
+        if (!p.isConnected()) return@withContext false
+        val cmd = "(nohup sh -c 'sleep 2; am broadcast -a $RECOVER_ACTION " +
+            "-n $packageName/.service.BootReceiver --include-stopped-packages' >/dev/null 2>&1 &); " +
+            "am force-stop $packageName"
+        try {
+            p.exec(cmd)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "forceStopAndRecover failed: ${e.message}")
+            false
+        }
+    }
+
     companion object {
         private const val TAG = "AdbOnDevice"
         private const val PER_USER_RANGE = 100_000
         private const val MAX_SECURE_VALUE_LENGTH = 4096
+        const val RECOVER_ACTION = "cn.xianyum.evreport.action.RECOVER"
         private val WRITE_BARRIER_REGEX = Regex("""^service call autoservice [579] i32 \d+ i32 -?\d+$""")
         private val PACKAGE_NAME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$""")
         private val ACCESSIBILITY_SETTING_KEYS = setOf("enabled_accessibility_services", "accessibility_enabled")

@@ -70,6 +70,8 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.USER_PRESENT" />
+                <!-- 无障碍绑定卡死自恢复：force-stop 自身后由 adbd shell 延迟发送，重新拉起服务 -->
+                <action android:name="cn.xianyum.evreport.action.RECOVER" />
             </intent-filter>
         </receiver>
 

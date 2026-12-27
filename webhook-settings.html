@@ -292,7 +292,10 @@
   .modal.modal-flex { display: flex; flex-direction: column; overflow: hidden; }
   .modal.modal-flex > .modal-head { flex: 0 0 auto; }
   .modal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  .modal-scroll pre.json { max-height: none; overflow: visible; }
+  /* 最近一次上报 JSON：默认折叠，展开后内部滚动，避免把发送记录 / 字段说明挤出屏幕 */
+  .json-fold { margin-top: 0; margin-bottom: 12px; }
+  .json-fold .json-brief { margin-left: 6px; color: var(--muted); font-weight: 400; }
+  .json-fold pre.json { max-height: 38vh; }
 
   footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
   .footer-bar { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -637,7 +640,12 @@
       <button class="btn ghost" id="btn-modal-close" type="button">关闭</button>
     </div>
     <div class="modal-scroll">
-    <pre class="json" id="json-preview">{}</pre>
+    <details class="json-fold" id="json-fold">
+      <summary>最近一次上报的 JSON<span class="json-brief" id="json-brief"></span></summary>
+      <div class="details-body" style="padding-left:0;padding-right:0">
+        <pre class="json" id="json-preview">{}</pre>
+      </div>
+    </details>
     <div class="log-list" id="log-list"></div>
     <details>
       <summary>字段说明</summary>
@@ -1082,12 +1090,14 @@
     var keys = Object.keys(payload);
     if (!keys.length) {
       $('json-preview').textContent = '暂无上报数据';
+      $('json-brief').textContent = '';
       return;
     }
     var lines = keys.map(function (k, i) {
       return '  "' + k + '": ' + JSON.stringify(payload[k]) + (i < keys.length - 1 ? ',' : '');
     });
     $('json-preview').textContent = '{\n' + lines.join('\n') + '\n}';
+    $('json-brief').textContent = '（' + keys.length + ' 个字段，点击展开 / 收起）';
   }
 
   /* ---------- 自定义请求头 ---------- */
