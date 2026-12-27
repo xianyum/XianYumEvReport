@@ -1,0 +1,101 @@
+package cn.xianyum.evreport.adb
+
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/**
+ * 车载 ADB 通道：连接 DiLink 本机 adbd（127.0.0.1:5555），持久化 RSA 密钥完成鉴权，
+ * 以 shell uid 执行只读的 autoservice 查询命令。
+ */
+class AdbOnDeviceClient(private val keyStore: AdbKeyStore) {
+
+    @Volatile private var protocol: AdbProtocolClient? = null
+
+    @Synchronized
+    private fun ensureProtocol(): AdbProtocolClient =
+        protocol ?: AdbProtocolClient(keyStore.loadOrGenerate()).also { protocol = it }
+
+    suspend fun connect(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val p = ensureProtocol()
+            if (p.connect()) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IOException("ADB connect refused"))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "connect failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun isConnected(): Boolean = withContext(Dispatchers.IO) {
+        protocol?.isConnected() ?: false
+    }
+
+    fun lastConnectFailure(): AdbConnectFailure? = protocol?.lastConnectFailure
+
+    /**
+     * 只读屏障：仅允许 `service call autoservice <5|7|9> i32 <dev> i32 <fid>`，
+     * 拒绝 tx=6/8（写）及任意 shell 命令。
+     */
+    suspend fun exec(cmd: String): String? = withContext(Dispatchers.IO) {
+        require(WRITE_BARRIER_REGEX.matches(cmd)) { "AdbOnDeviceClient: refused command: $cmd" }
+        val p = protocol ?: return@withContext null
+        try {
+            runInterruptible { p.exec(cmd) }
+        } catch (e: Exception) {
+            Log.w(TAG, "exec failed: ${e.message}")
+            null
+        }
+    }
+
+    fun disconnect() {
+        runCatching { protocol?.disconnect() }
+    }
+
+    /**
+     * 重启后自动恢复 ADB 的激活步骤：趁经典 5555 通道还活着，通过 shell 给本应用自授予
+     * `WRITE_SECURE_SETTINGS`（只允许本应用包名），重启后才能自行打开系统无线调试。
+     * pm 成功时无输出；任何输出都视为失败。
+     */
+    suspend fun grantWriteSecureSettings(packageName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!PACKAGE_NAME_REGEX.matches(packageName)) {
+            Log.w(TAG, "grantWriteSecureSettings: refused package $packageName")
+            return@withContext false
+        }
+        val p = ensureProtocol()
+        if (!p.connect()) return@withContext false
+        val userId = userIdOf(android.os.Process.myUid())
+        // 与 pmGrant 一致的命令格式，仅授权 WRITE_SECURE_SETTINGS 这一个权限
+        val cmd = if (userId > 0) {
+            "pm grant --user $userId $packageName android.permission.WRITE_SECURE_SETTINGS"
+        } else {
+            "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+        }
+        try {
+            val out = runInterruptible { p.exec(cmd) }
+            if (out == null) {
+                Log.w(TAG, "grantWriteSecureSettings: transport error")
+                return@withContext false
+            }
+            if (out.isNotBlank()) Log.w(TAG, "grantWriteSecureSettings: pm answered: ${out.trim().take(300)}")
+            out.isBlank()
+        } catch (e: Exception) {
+            Log.w(TAG, "grantWriteSecureSettings failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun userIdOf(uid: Int): Int = if (uid <= 0) 0 else uid / PER_USER_RANGE
+
+    companion object {
+        private const val TAG = "AdbOnDevice"
+        private const val PER_USER_RANGE = 100_000
+        private val WRITE_BARRIER_REGEX = Regex("""^service call autoservice [579] i32 \d+ i32 -?\d+$""")
+        private val PACKAGE_NAME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$""")
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XianYumEvReport</string>
+    <string name="adb_a11y_description">用于自动确认系统「允许无线调试」弹窗，在车机重启后恢复 ADB 5555 端口。仅处理该弹窗，不读取其他界面内容。</string>
+</resources>

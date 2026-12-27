@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>XianYum车机上报 · 设置</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --card-2: #1c232d;
+    --line: #2a3441;
+    --text: #e6edf3;
+    --muted: #8b98a8;
+    --accent: #3b82f6;
+    --accent-2: #2563eb;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #f87171;
+    --idle: #6b7280;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+    padding: 18px 16px 40px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  /* 顶部 */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    margin-bottom: 16px;
+  }
+  header h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: .2px; }
+  .spacer { flex: 1 1 auto; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    background: var(--card-2); border: 1px solid var(--line); color: var(--muted);
+    white-space: nowrap;
+  }
+  /* 栅格 */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  /* 两栏底部对齐：最后一张卡片自动拉伸填满剩余高度 */
+  .col > .card:last-child { flex: 1 1 auto; }
+
+  /* 卡片 */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 16px 14px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 15px; font-weight: 650;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .sub { font-weight: 400; color: var(--muted); font-size: 12px; }
+  /* 运行状态标题行右侧的资源占用 */
+  .res-meta {
+    margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+    font-size: 12.5px; font-weight: 400; color: var(--muted);
+  }
+  .res-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .res-item .status-value { font-size: 12.5px; }
+  .res-item .dot { width: 8px; height: 8px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+  .hint.warn { color: var(--warn); }
+  .hint.err { color: var(--err); }
+  .hint.ok { color: var(--ok); }
+
+  /* 状态行 */
+  .status-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 0; border-bottom: 1px dashed var(--line);
+  }
+  .status-row:last-child { border-bottom: 0; }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--idle); flex: 0 0 auto;
+    box-shadow: 0 0 0 3px rgba(107,114,128,.18);
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
+  .dot.err { background: var(--err); box-shadow: 0 0 0 3px rgba(248,113,113,.18); }
+  .status-label { flex: 1 1 auto; color: var(--muted); font-size: 13.5px; }
+  .status-value { font-size: 13.5px; text-align: right; word-break: break-word; }
+  .status-value strong { font-weight: 600; }
+  .status-value.ok { color: var(--ok); }
+  .status-value.warn { color: var(--warn); }
+  .status-value.err { color: var(--err); }
+
+  /* 表单 */
+  .field { margin-top: 12px; }
+  .field:first-of-type { margin-top: 2px; }
+  label.label {
+    display: block; font-size: 13px; color: #c3ccd7; margin-bottom: 6px;
+  }
+  input[type="text"], input[type="url"], input[type="password"], input[type="number"] {
+    width: 100%;
+    background: #0f141b;
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  input:focus { border-color: var(--accent); }
+  input.invalid { border-color: var(--err); }
+  .input-row { display: flex; gap: 8px; }
+  .input-row input { flex: 1 1 auto; min-width: 0; }
+  .input-row .btn { flex: 0 0 auto; }
+
+  /* 自定义请求头：名称与值一行展示，可动态添加多组 */
+  .label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .label-row label.label { margin-bottom: 0; }
+  .show-headers { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .show-headers input { width: auto; margin: 0; accent-color: var(--accent); }
+  .header-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; margin-top: 6px; }
+  .header-row input { padding: 9px 10px; font-size: 13.5px; }
+  .header-row .btn { padding: 8px 10px; font-size: 13px; }
+  #btn-add-header { margin-top: 8px; }
+
+  /* 开关 */
+  .switch-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 0; border-bottom: 1px dashed var(--line);
+  }
+  .switch-row:last-of-type { border-bottom: 0; }
+  .switch-text { flex: 1 1 auto; min-width: 0; }
+  .switch-text .t { font-size: 14px; }
+  .switch-text .d { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .switch {
+    position: relative; width: 46px; height: 26px; flex: 0 0 auto;
+  }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .switch .track {
+    position: absolute; inset: 0; border-radius: 999px;
+    background: #2c3744; transition: background .18s;
+  }
+  .switch .track::after {
+    content: ""; position: absolute; top: 3px; left: 3px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #cfd8e3; transition: transform .18s, background .18s;
+  }
+  .switch input:checked + .track { background: var(--accent-2); }
+  .switch input:checked + .track::after { transform: translateX(20px); background: #fff; }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* 按钮 */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 1px solid var(--line);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 14px; font-weight: 550;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, opacity .15s;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #232c38; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .btn.primary:hover { background: var(--accent); }
+  .btn.ghost { background: transparent; }
+  .btn.danger { border-color: #6b2a2a; color: #ffb4b4; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .btn-row .btn.primary { flex: 1 1 140px; }
+
+  /* 折叠说明 */
+  details {
+    margin-top: 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: #121821; overflow: hidden;
+  }
+  details summary {
+    cursor: pointer; padding: 10px 12px; font-size: 13px; color: #c3ccd7;
+    list-style: none; display: flex; align-items: center; gap: 8px;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before {
+    content: ""; width: 0; height: 0;
+    border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+    transition: transform .15s;
+  }
+  details[open] summary::before { transform: rotate(90deg); }
+  .details-body { padding: 0 12px 12px; font-size: 13px; color: #b6c2d0; }
+  .details-body p { margin: 6px 0; }
+  .details-body ol, .details-body ul { margin: 6px 0; padding-left: 20px; }
+  .details-body li { margin: 4px 0; }
+  .details-body code {
+    background: #0f141b; border: 1px solid var(--line); border-radius: 5px;
+    padding: 1px 5px; font-size: 12px; color: #cfe0ff;
+  }
+
+  /* 载荷预览 */
+  pre.json {
+    margin: 0; background: #0f141b; border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px; font-size: 12.5px; line-height: 1.6;
+    color: #c9d6e5; overflow: auto; max-height: 260px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .log-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .log-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; color: var(--muted);
+    background: #121821; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  }
+  .log-item .idx { flex: 0 0 auto; color: #7d8b9c; font-variant-numeric: tabular-nums; }
+  .log-item .msg { flex: 1 1 auto; color: #c3ccd7; word-break: break-word; }
+  .log-item .code { flex: 0 0 auto; font-weight: 600; }
+  .log-item .code.ok { color: var(--ok); }
+  .log-item .code.err { color: var(--err); }
+
+  /* 字段表 */
+  .field-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .field-table th, .field-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .field-table th { color: var(--muted); font-weight: 500; }
+  .field-table td:first-child { font-family: ui-monospace, Menlo, Consolas, monospace; color: #cfe0ff; white-space: nowrap; }
+  .field-table tr:last-child td { border-bottom: 0; }
+
+  /* 提示条 */
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px);
+    background: #1f2937; border: 1px solid var(--line); color: var(--text);
+    padding: 10px 16px; border-radius: 10px; font-size: 13.5px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    max-width: min(90vw, 460px); text-align: center; z-index: 99;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.ok { border-color: #1f6b4a; }
+  #toast.err { border-color: #7f2d2d; }
+
+  /* 数据预览弹窗 */
+  .modal-mask {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0, 0, 0, .62);
+    display: none; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: min(92vw, 720px); max-height: 88vh; overflow: auto;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px;
+  }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .modal-head h2 { margin: 0; }
+  .modal-head .btn { margin-left: auto; }
+
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  @media (max-width: 520px) {
+    body { padding: 14px 10px 32px; }
+    .card { padding: 14px 12px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>XianYum车机上报</h1>
+    <span class="spacer"></span>
+    <span class="badge" id="modeBadge">检测中</span>
+  </header>
+
+  <div class="grid">
+
+    <!-- 左列 -->
+    <div class="col">
+
+      <!-- 运行状态 -->
+      <section class="card" aria-labelledby="h-status">
+        <h2 id="h-status">运行状态
+          <span class="res-meta">
+            <span class="res-item"><span class="dot" id="dot-mem"></span>内存 <span class="status-value" id="v-mem">—</span></span>
+            <span class="res-item"><span class="dot" id="dot-cpu"></span>CPU <span class="status-value" id="v-cpu">—</span></span>
+          </span>
+        </h2>
+        <div class="status-row">
+          <span class="dot" id="dot-adb"></span>
+          <span class="status-label">ADB 通道</span>
+          <span class="status-value" id="v-adb">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-poll"></span>
+          <span class="status-label">车辆数据</span>
+          <span class="status-value" id="v-poll">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-send"></span>
+          <span class="status-label">Webhook 上报</span>
+          <span class="status-value" id="v-send">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-cadence"></span>
+          <span class="status-label">发送节奏</span>
+          <span class="status-value" id="v-cadence">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-last"></span>
+          <span class="status-label">最近一次发送</span>
+          <span class="status-value" id="v-last">—</span>
+        </div>
+        <p class="hint err" id="h-last-error" style="display:none"></p>
+        <div class="btn-row">
+          <button class="btn" id="btn-refresh" type="button">刷新状态</button>
+          <button class="btn" id="btn-preview" type="button">数据预览 / 字段说明</button>
+          <button class="btn" id="btn-repoll" type="button" style="display:none">重启轮询</button>
+        </div>
+      </section>
+
+      <!-- ADB 权限 -->
+      <section class="card" aria-labelledby="h-adb">
+        <h2 id="h-adb">ADB 权限 <span class="sub">读取车辆数据的唯一通道</span></h2>
+        <div class="status-row">
+          <span class="dot" id="dot-adb2"></span>
+          <span class="status-label">当前权限</span>
+          <span class="status-value" id="v-adb2">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-restore"></span>
+          <span class="status-label">重启后自动恢复 ADB</span>
+          <span class="status-value" id="v-restore">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-a11y"></span>
+          <span class="status-label">无障碍服务</span>
+          <span class="status-value" id="v-a11y">—</span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="dot-autostart"></span>
+          <span class="status-label">开机自启</span>
+          <span class="status-value" id="v-autostart">—</span>
+        </div>
+        <p class="hint" id="h-restore-note">固定开启（不可关闭）：DiLink 2606+ 固件重启会关闭 5555 端口，应用会自动通过系统无线调试重新拉起；需车机已连接 Wi-Fi。</p>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-connect-adb" type="button">连接 ADB（同意授权）</button>
+          <button class="btn" id="btn-open-adb" type="button">打开 ADB 设置</button>
+        </div>
+        <button class="btn ghost" id="btn-adb-help" type="button" style="margin-top:8px;width:100%">如何打开 ADB / 授权步骤</button>
+      </section>
+
+    </div>
+
+    <!-- 右列 -->
+    <div class="col">
+
+      <!-- Webhook 设置 -->
+      <section class="card" aria-labelledby="h-webhook">
+        <h2 id="h-webhook">Webhook 设置 <span class="sub">遥测数据 POST 到你的服务器</span></h2>
+
+        <div class="switch-row">
+          <div class="switch-text">
+            <div class="t">启用 Webhook 上报</div>
+            <div class="d">关闭后仅轮询，不发送任何数据</div>
+          </div>
+          <label class="switch" aria-label="启用 Webhook 上报">
+            <input type="checkbox" id="chk-enabled">
+            <span class="track"></span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="label" for="in-url">Webhook URL</label>
+          <input id="in-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 placeholder="https://example.com/telemetry">
+          <p class="hint" id="url-hint">支持 <code>http://</code> 或 <code>https://</code> 开头的任意地址</p>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label class="label">自定义请求头（可选）</label>
+            <label class="show-headers"><input type="checkbox" id="chk-show-headers">显示值</label>
+          </div>
+          <div id="header-rows"></div>
+          <button class="btn" id="btn-add-header" type="button">＋ 添加请求头</button>
+          <p class="hint">名称和值原样发送，例如 <code>Authorization</code> → <code>Bearer xxx</code>；留空的行不会发送，值不会写入日志</p>
+        </div>
+
+        <div class="switch-row" style="margin-top:8px">
+          <div class="switch-text">
+            <div class="t">随数据发送 GPS 坐标</div>
+            <div class="d">开启后 JSON 额外包含 lat / lon / heading，默认开启</div>
+          </div>
+          <label class="switch" aria-label="随数据发送 GPS 坐标">
+            <input type="checkbox" id="chk-gps">
+            <span class="track"></span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="label" for="in-capacity">电池额定容量（kWh）</label>
+          <input id="in-capacity" type="number" inputmode="decimal" min="10" max="200" step="0.1" placeholder="61.4">
+          <p class="hint">用于上报字段 <code>capacity</code>，按实际电池容量填写，默认 61.4</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="in-model">车牌号（可选）</label>
+          <input id="in-model" type="text" autocomplete="off" spellcheck="false" placeholder="选填，例如 陕ADR6666">
+          <p class="hint">用于上报字段 <code>plate</code>，留空则不上报该字段</p>
+        </div>
+
+        <p class="hint" id="save-status" style="display:none"></p>
+
+        <div class="btn-row">
+          <button class="btn primary" id="btn-save" type="button">保存设置</button>
+          <button class="btn" id="btn-test" type="button">立即测试发送</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <footer>
+    发送节奏：行驶 1s · 充电 8s · 停车 30s · 失败后冷却 60s 重试 · 无队列无补发<br>
+    联系方式：微信号 80616059
+  </footer>
+</div>
+
+<!-- 如何打开 ADB / 授权步骤弹窗 -->
+<div class="modal-mask" id="adb-help-modal" role="dialog" aria-modal="true" aria-labelledby="h-adb-help">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="h-adb-help">如何打开 ADB / 授权步骤</h2>
+      <button class="btn ghost" id="btn-adb-help-close" type="button">关闭</button>
+    </div>
+    <div class="details-body" style="padding:0">
+      <p><strong>首次连接：</strong>点「连接 ADB」后，DiLink 会弹出「Allow ADB debugging?」对话框，点 <strong>Allow</strong>，并勾选 <strong>Always allow from this computer</strong>。之后应用会自动复用 RSA 密钥，不再询问。</p>
+      <p><strong>DiLink 3 / 4：</strong>进入 <em>设置 → Version Management</em>，连续点按 <em>Reset to factory default</em> 文字 10 次，打开 <em>Debug Mode when USB is Connected</em> 和 <em>Wireless adb debug switch</em>。</p>
+      <p><strong>DiLink 5.0：</strong>ADB 被锁定，需通过车机屏幕上的二维码远程解锁工程菜单后再开启。</p>
+      <p><strong>重启后失效（2606+ 固件）：</strong>「重启后自动恢复 ADB」固定开启。应用会通过 Android 无线调试重新拉起 5555 端口；首次在某个 Wi-Fi 网络下会弹出「Allow wireless debugging on this network?」，应用的无障碍服务会自动勾选 <em>Always allow on this network</em> 并点 ALLOW。前提：车机 Wi-Fi 已连接任意可用网络（Android 系统限制，无法绕过）。</p>
+      <p><strong>状态含义：</strong><code>OK</code> 可正常读取；<code>未开启</code> 端口未监听；<code>需要授权</code> 改用「连接 ADB」点 Allow；<code>重启后失效</code> 用自动恢复；<code>无法访问</code> 检查固件/网络。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 数据预览弹窗 -->
+<div class="modal-mask" id="preview-modal" role="dialog" aria-modal="true" aria-labelledby="h-payload">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="h-payload">数据预览 <span class="sub">最近一次上报的 JSON</span></h2>
+      <button class="btn ghost" id="btn-modal-close" type="button">关闭</button>
+    </div>
+    <pre class="json" id="json-preview">{}</pre>
+    <div class="log-list" id="log-list"></div>
+    <details>
+      <summary>字段说明</summary>
+      <div class="details-body" style="padding-left:0;padding-right:0">
+        <table class="field-table">
+          <thead><tr><th>字段</th><th>含义 / 单位</th></tr></thead>
+          <tbody>
+            <tr><td>utc</td><td>采样时间，Unix 秒</td></tr>
+            <tr><td>soc</td><td>电量，%</td></tr>
+            <tr><td>speed</td><td>车速，km/h</td></tr>
+            <tr><td>power</td><td>功率，kW（正=放电，负=充电）</td></tr>
+            <tr><td>voltage / current</td><td>高压电池电压 V / 电流 A（负=充电）</td></tr>
+            <tr><td>hvac_setpoint</td><td>空调设定温度，°C</td></tr>
+            <tr><td>batt_temp / ext_temp / cabin_temp</td><td>电池 / 车外 / 车内温度，°C</td></tr>
+            <tr><td>capacity</td><td>电池额定容量，kWh</td></tr>
+            <tr><td>odometer</td><td>总里程，km</td></tr>
+            <tr><td>tire_pressure_fl/fr/rl/rr</td><td>四轮胎压，bar</td></tr>
+            <tr><td>is_charging / is_parked</td><td>0/1 标志</td></tr>
+            <tr><td>is_dcfc / kwh_charged</td><td>是否直流快充 0/1 / 本次充电量 kWh</td></tr>
+            <tr><td>soh</td><td>电池健康度，%</td></tr>
+            <tr><td>plate</td><td>车牌号</td></tr>
+            <tr><td>aux_voltage</td><td>12V 蓄电池电压，V</td></tr>
+            <tr><td>fuel_percent / fuel_range_km</td><td>混动：油量 % / 燃油续航 km</td></tr>
+            <tr><td>fuel_total_l / engine_rpm</td><td>混动：累计油耗 L / 发动机转速 rpm</td></tr>
+            <tr><td>ev_range_km</td><td>混动：纯电续航 km</td></tr>
+            <tr><td>odometer_hev_km / odometer_ev_km</td><td>混动：燃油 / 纯电里程 km</td></tr>
+            <tr><td>lat / lon / heading</td><td>GPS 坐标与航向（仅在开启开关时出现）</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:10px">没有数据或不适用的字段不会出现在 JSON 中。</p>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /*
+   * 接入契约（三选一，按优先级探测）：
+   *
+   * 1) Android WebView 注入 window.AndroidBridge（@JavascriptInterface，方法均返回 JSON 字符串）：
+   *    AndroidBridge.getState()               -> 状态快照 JSON（见 defaultState 结构）
+   *    AndroidBridge.saveSettings(jsonStr)    -> {"ok":true} 或 {"ok":false,"error":"..."}
+   *    AndroidBridge.connectAdb()             -> {"ok":true}（异步握手，结果通过 getState 反映）
+   *    AndroidBridge.openAdbSettings()        -> 无返回，打开 DiLink 开发者/无线调试设置
+   *    AndroidBridge.testSend(jsonStr)        -> {"ok":true,"code":200,"latencyMs":123}
+   *    AndroidBridge.restartPolling()         -> {"ok":true}
+   *    原生可随时调用 window.__applyNativeState(stateJson) 推送最新状态。
+   *
+   * 2) 应用内嵌本地 HTTP 服务（KeyPage 同款模式）：
+   *    GET  /api/state
+   *    POST /api/settings         {"enabled":true,"url":"...","headers":[{"key":"Authorization","value":"Bearer xxx"}],"sendLocation":true,"capacityKwh":61.4,"carModel":""}
+   *    POST /api/adb/connect
+   *    POST /api/test-send        {"url":"...","headers":[{"key":"Authorization","value":"Bearer xxx"}],"sendLocation":true}
+   *    POST /api/polling/restart
+   */
+
+  var CADENCE = {
+    DRIVING: '行驶 1s',
+    CHARGING: '充电 8s',
+    PARKED: '停车 30s',
+    IDLE: '待机 30s'
+  };
+
+  var ADB_LABELS = {
+    OK: { text: '已连接，可读取车辆数据', cls: 'ok' },
+    NOT_ENABLED: { text: 'ADB 未开启', cls: 'warn' },
+    OFF_AFTER_REBOOT: { text: '重启后 ADB 已关闭', cls: 'err' },
+    NO_ACCESS: { text: '需要授权（请点连接 ADB 并在车机上允许）', cls: 'err' },
+    HELPER_DOWN: { text: 'ADB 已连，数据服务未就绪', cls: 'warn' },
+    CONNECTING: { text: '正在连接…', cls: 'warn' },
+    UNKNOWN: { text: '未检测', cls: '' }
+  };
+
+  var defaultSettings = function () {
+    return {
+      enabled: false,
+      url: '',
+      headers: [],
+      sendLocation: true,
+      capacityKwh: 61.4,
+      carModel: ''
+    };
+  };
+
+  var defaultState = function () {
+    var s = defaultSettings();
+    return {
+      adb: { status: 'UNKNOWN', connected: false, lastError: '', restoreEnabled: true, restoreNote: '', restoreStatus: 'idle', a11yEnabled: false, autoStart: false },
+      service: {
+        running: false,
+        lastPollAt: 0,
+        lastSendAt: 0,
+        lastHttpCode: 0,
+        lastError: '',
+        cadence: 'IDLE',
+        memMb: 0,
+        cpuPercent: 0,
+        payload: {},
+        lastPayload: {}
+      },
+      settings: s
+    };
+  };
+
+  var mode = 'http';           // 'bridge' | 'http'
+  var state = defaultState();
+  var dirty = false;
+  var editing = false;
+  var busy = false;
+  var logs = [];               // {ts, code, ok, msg}
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- 工具 ---------- */
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function fmtClock(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  function fmtAgo(ts) {
+    if (!ts) return '';
+    var diff = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (diff < 5) return '刚刚';
+    if (diff < 60) return diff + ' 秒前';
+    if (diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+    return Math.floor(diff / 3600) + ' 小时前';
+  }
+
+  function toast(msg, kind) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'show' + (kind ? ' ' + kind : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.className = ''; }, 2600);
+  }
+
+  function validateUrl(raw) {
+    var u = (raw || '').trim();
+    if (!u) return { ok: true, empty: true };
+    var parsed;
+    try { parsed = new URL(u); } catch (e) { return { ok: false, msg: 'URL 格式不正确' }; }
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return { ok: true };
+    return { ok: false, msg: 'URL 需以 http:// 或 https:// 开头' };
+  }
+
+  /* ---------- 传输层 ---------- */
+  function parseJsonSafe(text) {
+    if (typeof text !== 'string') return text;
+    try { return JSON.parse(text); } catch (e) { return null; }
+  }
+
+  function request(path, body) {
+    if (mode === 'bridge' && window.AndroidBridge) {
+      return Promise.reject(new Error('bridge uses direct call'));
+    }
+    var opts = { method: body === undefined ? 'GET' : 'POST', headers: {} };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  }
+
+  function detectMode() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.getState === 'function') {
+      return Promise.resolve('bridge');
+    }
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      return request('api/state').then(function (st) {
+        if (st && st.settings) applyState(st);
+        return 'http';
+      }).catch(function () { return 'http'; });
+    }
+    return Promise.resolve('http');
+  }
+
+  function callBridge(method, arg) {
+    try {
+      if (!window.AndroidBridge || typeof window.AndroidBridge[method] !== 'function') {
+        return Promise.reject(new Error('bridge method missing: ' + method));
+      }
+      var raw = arg === undefined ? window.AndroidBridge[method]() : window.AndroidBridge[method](arg);
+      return Promise.resolve(parseJsonSafe(raw));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+
+  /* ---------- 状态应用 ---------- */
+  function applyState(next) {
+    if (!next || typeof next !== 'object') return;
+    if (next.adb) {
+      state.adb.status = next.adb.status || 'UNKNOWN';
+      state.adb.connected = !!next.adb.connected;
+      state.adb.lastError = next.adb.lastError || '';
+      if (typeof next.adb.restoreEnabled === 'boolean') state.adb.restoreEnabled = next.adb.restoreEnabled;
+      if (typeof next.adb.restoreNote === 'string') state.adb.restoreNote = next.adb.restoreNote;
+      if (typeof next.adb.restoreStatus === 'string') state.adb.restoreStatus = next.adb.restoreStatus;
+      if (typeof next.adb.a11yEnabled === 'boolean') state.adb.a11yEnabled = next.adb.a11yEnabled;
+      if (typeof next.adb.autoStart === 'boolean') state.adb.autoStart = next.adb.autoStart;
+    }
+    if (next.service) {
+      var sv = next.service;
+      if (typeof sv.running === 'boolean') state.service.running = sv.running;
+      if (sv.lastPollAt) state.service.lastPollAt = sv.lastPollAt;
+      if (typeof sv.lastSendAt === 'number') state.service.lastSendAt = sv.lastSendAt;
+      if (typeof sv.lastHttpCode === 'number') state.service.lastHttpCode = sv.lastHttpCode;
+      if (typeof sv.lastError === 'string') state.service.lastError = sv.lastError;
+      if (sv.cadence) state.service.cadence = sv.cadence;
+      if (typeof sv.memMb === 'number') state.service.memMb = sv.memMb;
+      if (typeof sv.cpuPercent === 'number') state.service.cpuPercent = sv.cpuPercent;
+      if (sv.payload && typeof sv.payload === 'object') state.service.payload = sv.payload;
+      if (sv.lastPayload && typeof sv.lastPayload === 'object') state.service.lastPayload = sv.lastPayload;
+    }
+    if (next.settings && !dirty) {
+      var st = next.settings;
+      state.settings.enabled = !!st.enabled;
+      state.settings.url = st.url || '';
+      state.settings.headers = Array.isArray(st.headers)
+        ? st.headers.map(function (h) { return { key: (h && h.key) || '', value: (h && h.value) || '' }; })
+        : [];
+      state.settings.sendLocation = !!st.sendLocation;
+      state.settings.capacityKwh = (typeof st.capacityKwh === 'number' && st.capacityKwh > 0) ? st.capacityKwh : 61.4;
+      state.settings.carModel = st.carModel || '';
+    }
+    if (next.logs && Array.isArray(next.logs)) {
+      logs = next.logs.slice(0, 6);
+    }
+    render();
+  }
+
+  /* ---------- 渲染 ---------- */
+  function setDot(id, cls) {
+    $(id).className = 'dot' + (cls ? ' ' + cls : '');
+  }
+
+  function setValue(id, text, cls) {
+    var el = $(id);
+    el.textContent = text;
+    el.className = 'status-value' + (cls ? ' ' + cls : '');
+  }
+
+  function render() {
+    var s = state;
+    var adb = ADB_LABELS[s.adb.status] || ADB_LABELS.UNKNOWN;
+
+    /* ADB */
+    setDot('dot-adb', adb.cls);
+    setValue('v-adb', adb.text, adb.cls);
+    setDot('dot-adb2', adb.cls);
+    setValue('v-adb2', adb.text, adb.cls);
+    if (s.adb.lastError) {
+      var adbErr = $('h-last-error');
+      if (!s.service.lastError) {
+        adbErr.style.display = '';
+        adbErr.textContent = 'ADB: ' + s.adb.lastError;
+      }
+    }
+
+    /* 数据轮询 */
+    if (!s.service.running) {
+      setDot('dot-poll', 'err');
+      setValue('v-poll', '服务未运行', 'err');
+    } else if (s.adb.status === 'OK' || s.service.lastPollAt) {
+      setDot('dot-poll', 'ok');
+      setValue('v-poll', s.service.lastPollAt
+        ? '正常 · ' + fmtClock(s.service.lastPollAt) + '（' + fmtAgo(s.service.lastPollAt) + '）'
+        : '正常', 'ok');
+    } else {
+      setDot('dot-poll', 'warn');
+      setValue('v-poll', '等待数据', 'warn');
+    }
+
+    /* Webhook */
+    var enabled = s.settings.enabled && !!s.settings.url;
+    var sendDot = 'idle';
+    var sendText = '已关闭';
+    var sendCls = '';
+    if (!s.service.running) {
+      sendDot = 'err'; sendText = '服务未运行'; sendCls = 'err';
+    } else if (!s.settings.enabled) {
+      sendDot = 'idle'; sendText = '已关闭'; sendCls = '';
+    } else if (!s.settings.url) {
+      sendDot = 'warn'; sendText = '未填写 URL'; sendCls = 'warn';
+    } else if (s.service.lastHttpCode >= 200 && s.service.lastHttpCode < 300) {
+      sendDot = 'ok'; sendText = '正常（HTTP ' + s.service.lastHttpCode + '）'; sendCls = 'ok';
+    } else if (s.service.lastHttpCode > 0) {
+      sendDot = 'err'; sendText = '失败（HTTP ' + s.service.lastHttpCode + '）'; sendCls = 'err';
+    } else {
+      sendDot = 'warn'; sendText = '已启用，等待首次发送'; sendCls = 'warn';
+    }
+    setDot('dot-send', sendDot);
+    setValue('v-send', sendText, sendCls);
+
+    /* 节奏 */
+    setDot('dot-cadence', enabled ? 'ok' : 'idle');
+    setValue('v-cadence', CADENCE[s.service.cadence] || s.service.cadence || '—');
+
+    /* 最近一次 */
+    if (s.service.lastSendAt) {
+      setDot('dot-last', s.service.lastHttpCode >= 200 && s.service.lastHttpCode < 300 ? 'ok' : 'err');
+      setValue('v-last', fmtClock(s.service.lastSendAt) + '（' + fmtAgo(s.service.lastSendAt) + '）');
+    } else {
+      setDot('dot-last', 'idle');
+      setValue('v-last', '尚未发送');
+    }
+
+    /* 资源占用 */
+    var mem = typeof s.service.memMb === 'number' ? s.service.memMb : 0;
+    var cpu = typeof s.service.cpuPercent === 'number' ? s.service.cpuPercent : 0;
+    var memCls = mem > 400 ? 'err' : (mem > 250 ? 'warn' : (mem > 0 ? 'ok' : 'idle'));
+    setDot('dot-mem', memCls === 'idle' ? 'idle' : memCls);
+    setValue('v-mem', mem > 0 ? mem.toFixed(1) + ' MB' : '—', memCls === 'idle' ? '' : memCls);
+    var cpuCls = cpu > 60 ? 'err' : (cpu > 30 ? 'warn' : 'ok');
+    setDot('dot-cpu', cpuCls);
+    setValue('v-cpu', cpu.toFixed(1) + '%', cpuCls);
+
+    var errEl = $('h-last-error');
+    if (s.service.lastError) {
+      errEl.style.display = '';
+      errEl.textContent = s.service.lastError;
+    } else if (!s.adb.lastError) {
+      errEl.style.display = 'none';
+    }
+
+    /* 开关与输入框（未编辑时同步） */
+    if (!dirty) {
+      $('chk-enabled').checked = !!s.settings.enabled;
+      $('chk-gps').checked = !!s.settings.sendLocation;
+      if (document.activeElement !== $('in-url')) $('in-url').value = s.settings.url;
+      if (!$('header-rows').contains(document.activeElement)) renderHeaderRows(s.settings.headers);
+      if (document.activeElement !== $('in-capacity')) $('in-capacity').value = s.settings.capacityKwh;
+      if (document.activeElement !== $('in-model')) $('in-model').value = s.settings.carModel;
+    }
+    var restoreClsMap = { ok: 'ok', warn: 'warn', err: 'err', idle: '' };
+    setDot('dot-restore', s.adb.restoreStatus || 'idle');
+    setValue('v-restore', s.adb.restoreNote || '已开启', restoreClsMap[s.adb.restoreStatus] || '');
+    setDot('dot-a11y', s.adb.a11yEnabled ? 'ok' : 'warn');
+    setValue('v-a11y', s.adb.a11yEnabled ? '已开启' : '未开启', s.adb.a11yEnabled ? 'ok' : 'warn');
+    setDot('dot-autostart', s.adb.autoStart ? 'ok' : 'err');
+    setValue('v-autostart', s.adb.autoStart ? '已开启' : '未开启', s.adb.autoStart ? 'ok' : 'err');
+
+    /* 按钮禁用态 */
+    $('btn-connect-adb').disabled = busy;
+    $('btn-save').disabled = busy;
+    $('btn-test').disabled = busy;
+    $('btn-open-adb').disabled = busy;
+    $('btn-repoll').style.display = s.service.running ? 'none' : '';
+
+    /* JSON 预览（按当前表单的坐标开关/容量/车型做本地投影） */
+    renderPreview();
+
+    /* 日志 */
+    renderLogs();
+  }
+
+  function renderPreview() {
+    var sent = state.service.lastPayload || {};
+    var hasSent = Object.keys(sent).length > 0;
+    // 优先展示最近一次真实上报的原始 JSON；还没上报过时才用最新采样按表单投影
+    var payload = Object.assign({}, hasSent ? sent : (state.service.payload || {}));
+    if (!hasSent) {
+      var cap = parseFloat($('in-capacity').value);
+      if (!isNaN(cap) && cap > 0) payload.capacity = cap;
+      var model = ($('in-model').value || '').trim();
+      if (model) payload.plate = model; else delete payload.plate;
+      if (!payload.utc) payload.utc = Math.floor(Date.now() / 1000);
+      if (!$('chk-gps').checked) {
+        delete payload.lat; delete payload.lon; delete payload.heading;
+      }
+    }
+    var keys = Object.keys(payload);
+    if (!keys.length) {
+      $('json-preview').textContent = '暂无上报数据';
+      return;
+    }
+    var lines = keys.map(function (k, i) {
+      return '  "' + k + '": ' + JSON.stringify(payload[k]) + (i < keys.length - 1 ? ',' : '');
+    });
+    $('json-preview').textContent = '{\n' + lines.join('\n') + '\n}';
+  }
+
+  /* ---------- 自定义请求头 ---------- */
+  function renderHeaderRows(list) {
+    var box = $('header-rows');
+    box.innerHTML = '';
+    (list || []).forEach(function (h) { addHeaderRow(h.key || '', h.value || ''); });
+  }
+
+  function addHeaderRow(key, value) {
+    var box = $('header-rows');
+    var row = document.createElement('div');
+    row.className = 'header-row';
+
+    var keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.className = 'hdr-key';
+    keyInput.placeholder = '名称，如 Authorization';
+    keyInput.autocomplete = 'off';
+    keyInput.spellcheck = false;
+    keyInput.value = key;
+
+    var valueInput = document.createElement('input');
+    valueInput.type = $('chk-show-headers').checked ? 'text' : 'password';
+    valueInput.className = 'hdr-value';
+    valueInput.placeholder = '值，如 Bearer xxx';
+    valueInput.autocomplete = 'off';
+    valueInput.spellcheck = false;
+    valueInput.value = value;
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn ghost';
+    del.textContent = '删除';
+    del.addEventListener('click', function () {
+      row.parentNode.removeChild(row);
+      dirty = true;
+    });
+
+    keyInput.addEventListener('input', function () { dirty = true; });
+    valueInput.addEventListener('input', function () { dirty = true; });
+
+    row.appendChild(keyInput);
+    row.appendChild(valueInput);
+    row.appendChild(del);
+    box.appendChild(row);
+    return row;
+  }
+
+  function renderLogs() {
+    var box = $('log-list');
+    if (!logs.length) {
+      box.innerHTML = '<div class="log-item"><span class="msg">暂无发送记录</span></div>';
+      return;
+    }
+    box.innerHTML = logs.map(function (l) {
+      var cls = l.ok ? 'ok' : 'err';
+      var code = l.ok ? ('HTTP ' + l.code + (l.latencyMs ? ' · ' + l.latencyMs + 'ms' : '')) : (l.code ? 'HTTP ' + l.code : '失败');
+      return '<div class="log-item">' +
+        '<span class="idx">' + escapeHtml(fmtClock(l.ts)) + '</span>' +
+        '<span class="msg">' + escapeHtml(l.msg || '') + '</span>' +
+        '<span class="code ' + cls + '">' + escapeHtml(code) + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  /* ---------- 表单交互 ---------- */
+  function bindForm() {
+    var markDirty = function () { dirty = true; };
+    ['in-url', 'in-capacity', 'in-model'].forEach(function (id) {
+      $(id).addEventListener('input', function () {
+        markDirty();
+        updateUrlHint();
+        renderPreview();
+      });
+    });
+    $('chk-enabled').addEventListener('change', markDirty);
+    $('chk-gps').addEventListener('change', function () {
+      markDirty();
+      renderPreview();
+    });
+    $('in-url').addEventListener('blur', function () { updateUrlHint(); });
+
+    $('chk-show-headers').addEventListener('change', function () {
+      var show = this.checked;
+      Array.prototype.forEach.call($('header-rows').querySelectorAll('.hdr-value'), function (el) {
+        el.type = show ? 'text' : 'password';
+      });
+    });
+    $('btn-add-header').addEventListener('click', function () {
+      var row = addHeaderRow('', '');
+      dirty = true;
+      row.querySelector('.hdr-key').focus();
+    });
+
+    $('btn-save').addEventListener('click', onSave);
+    $('btn-test').addEventListener('click', onTest);
+    $('btn-refresh').addEventListener('click', refreshState);
+    $('btn-connect-adb').addEventListener('click', onConnectAdb);
+    $('btn-open-adb').addEventListener('click', onOpenAdbSettings);
+    $('btn-repoll').addEventListener('click', onRestartPolling);
+    $('btn-preview').addEventListener('click', openPreview);
+    $('btn-modal-close').addEventListener('click', closePreview);
+    $('preview-modal').addEventListener('click', function (e) {
+      if (e.target === this) closePreview();
+    });
+    $('btn-adb-help').addEventListener('click', openAdbHelp);
+    $('btn-adb-help-close').addEventListener('click', closeAdbHelp);
+    $('adb-help-modal').addEventListener('click', function (e) {
+      if (e.target === this) closeAdbHelp();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closePreview(); closeAdbHelp(); }
+    });
+  }
+
+  function openPreview() {
+    renderPreview();
+    $('preview-modal').classList.add('show');
+  }
+
+  function closePreview() {
+    $('preview-modal').classList.remove('show');
+  }
+
+  function openAdbHelp() {
+    $('adb-help-modal').classList.add('show');
+  }
+
+  function closeAdbHelp() {
+    $('adb-help-modal').classList.remove('show');
+  }
+
+  function updateUrlHint() {
+    var url = $('in-url').value;
+    var v = validateUrl(url);
+    var hint = $('url-hint');
+    var input = $('in-url');
+    if (!v.ok) {
+      input.classList.add('invalid');
+      hint.className = 'hint err';
+      hint.textContent = v.msg;
+    } else {
+      input.classList.remove('invalid');
+      hint.className = 'hint';
+      hint.innerHTML = '支持 <code>http://</code> 或 <code>https://</code> 开头的任意地址';
+    }
+    return v;
+  }
+
+  function readFormSettings() {
+    var cap = parseFloat($('in-capacity').value);
+    var headers = Array.prototype.map.call($('header-rows').querySelectorAll('.header-row'), function (row) {
+      return {
+        key: row.querySelector('.hdr-key').value.trim(),
+        value: row.querySelector('.hdr-value').value.trim()
+      };
+    }).filter(function (h) { return h.key || h.value; });
+    return {
+      enabled: $('chk-enabled').checked,
+      url: $('in-url').value.trim(),
+      headers: headers,
+      sendLocation: $('chk-gps').checked,
+      capacityKwh: (!isNaN(cap) && cap > 0) ? cap : 61.4,
+      carModel: $('in-model').value.trim()
+    };
+  }
+
+  function validateSettings(s) {
+    if (s.url) {
+      var v = validateUrl(s.url);
+      if (!v.ok) return v.msg;
+    }
+    if (s.enabled && !s.url) return '启用 Webhook 前请先填写 URL';
+    var seenKeys = {};
+    for (var i = 0; i < (s.headers || []).length; i++) {
+      var h = s.headers[i];
+      var hk = (h.key || '').trim();
+      var hv = (h.value || '').trim();
+      if (!hk && !hv) continue;
+      if (!hk) return '填写了请求头的值时请同时填写名称';
+      if (!hv) return '填写请求头名称「' + hk + '」时请同时填写值';
+      if (!/^[A-Za-z0-9._-]+$/.test(hk)) return '请求头名称「' + hk + '」只能包含字母、数字和 - _ .';
+      var lk = hk.toLowerCase();
+      if (seenKeys[lk]) return '请求头名称「' + hk + '」重复';
+      seenKeys[lk] = true;
+    }
+    if (!(s.capacityKwh >= 10 && s.capacityKwh <= 200)) return '电池容量需在 10–200 kWh 之间';
+    return '';
+  }
+
+  function setBusy(v) {
+    busy = v;
+    render();
+  }
+
+  function onSave() {
+    var s = readFormSettings();
+    var err = validateSettings(s);
+    var status = $('save-status');
+    if (err) {
+      status.style.display = '';
+      status.className = 'hint err';
+      status.textContent = err;
+      return;
+    }
+    setBusy(true);
+    var done = function (res) {
+      setBusy(false);
+      if (res && res.ok === false) {
+        status.style.display = '';
+        status.className = 'hint err';
+        status.textContent = res.error || '保存失败';
+        return;
+      }
+      state.settings = s;
+      dirty = false;
+      status.style.display = '';
+      status.className = 'hint ok';
+      status.textContent = '已保存 ' + fmtClock(Date.now());
+      toast('设置已保存', 'ok');
+      render();
+    };
+    if (mode === 'bridge') {
+      callBridge('saveSettings', JSON.stringify(s)).then(done).catch(function (e) {
+        setBusy(false);
+        status.style.display = '';
+        status.className = 'hint err';
+        status.textContent = '保存失败：' + e.message;
+      });
+    } else {
+      request('api/settings', s).then(done).catch(function (e) {
+        setBusy(false);
+        status.style.display = '';
+        status.className = 'hint err';
+        status.textContent = '保存失败：' + e.message;
+      });
+    }
+  }
+
+  function pushLog(entry) {
+    logs.unshift(entry);
+    logs = logs.slice(0, 6);
+    renderLogs();
+  }
+
+  function onTest() {
+    var s = readFormSettings();
+    if (!s.url) {
+      toast('请先填写 Webhook URL', 'err');
+      return;
+    }
+    var v = validateUrl(s.url);
+    if (!v.ok) { toast(v.msg, 'err'); return; }
+
+    setBusy(true);
+    var finish = function (res) {
+      setBusy(false);
+      var now = Date.now();
+      if (res && res.ok) {
+        state.service.lastSendAt = now;
+        state.service.lastHttpCode = res.code || 200;
+        state.service.lastError = '';
+        pushLog({ ts: now, code: state.service.lastHttpCode, ok: true, latencyMs: res.latencyMs || 0, msg: '测试发送成功' });
+        toast('测试发送成功', 'ok');
+      } else {
+        var code = (res && res.code) || 0;
+        var msg = (res && res.error) || '测试发送失败';
+        state.service.lastHttpCode = code;
+        state.service.lastError = msg;
+        pushLog({ ts: now, code: code, ok: false, msg: msg });
+        toast(msg, 'err');
+      }
+      render();
+    };
+    if (mode === 'bridge') {
+      callBridge('testSend', JSON.stringify(s)).then(finish).catch(function (e) {
+        finish({ ok: false, error: e.message });
+      });
+    } else {
+      request('api/test-send', s).then(finish).catch(function (e) {
+        finish({ ok: false, error: e.message });
+      });
+    }
+  }
+
+  function onConnectAdb() {
+    setBusy(true);
+    state.adb.status = 'CONNECTING';
+    render();
+    var finish = function (res) {
+      setBusy(false);
+      if (res && res.ok === false) {
+        state.adb.lastError = res.error || '连接失败';
+        toast(state.adb.lastError, 'err');
+      } else {
+        toast('已发起 ADB 连接，请在车机上点 Allow', 'ok');
+      }
+      refreshState();
+    };
+    if (mode === 'bridge') {
+      callBridge('connectAdb').then(finish).catch(function (e) {
+        finish({ ok: false, error: e.message });
+      });
+    } else {
+      request('api/adb/connect', {}).then(finish).catch(function (e) {
+        finish({ ok: false, error: e.message });
+      });
+    }
+  }
+
+  function onOpenAdbSettings() {
+    if (mode === 'bridge') {
+      callBridge('openAdbSettings').catch(function (e) { toast(e.message, 'err'); });
+    } else {
+      request('api/adb/settings', {}).catch(function () { toast('无法打开设置', 'err'); });
+    }
+  }
+
+  function onRestartPolling() {
+    setBusy(true);
+    var finish = function () {
+      setBusy(false);
+      toast('已重启轮询', 'ok');
+      refreshState();
+    };
+    if (mode === 'bridge') {
+      callBridge('restartPolling').then(finish).catch(function (e) { setBusy(false); toast(e.message, 'err'); });
+    } else {
+      request('api/polling/restart', {}).then(finish).catch(function (e) { setBusy(false); toast(e.message, 'err'); });
+    }
+  }
+
+  function refreshState() {
+    if (mode === 'bridge') {
+      return callBridge('getState').then(function (st) { applyState(st); }).catch(function () { /* keep last */ });
+    }
+    return request('api/state').then(function (st) { applyState(st); }).catch(function () { /* keep last */ });
+  }
+
+  /* 原生主动推送状态（WebView 模式） */
+  window.__applyNativeState = function (json) {
+    var st = parseJsonSafe(json);
+    if (st) applyState(st);
+  };
+
+  /* ---------- 启动 ---------- */
+  function init() {
+    bindForm();
+    detectMode().then(function (m) {
+      mode = m;
+      document.body.className = 'mode-' + m;
+      var badge = $('modeBadge');
+      badge.textContent = (m === 'bridge') ? '应用内 · 桥接' : '应用内 · 本地服务';
+      render();
+      refreshState();
+      setInterval(refreshState, 2000);
+      setInterval(function () { if (!busy) render(); }, 2500);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
