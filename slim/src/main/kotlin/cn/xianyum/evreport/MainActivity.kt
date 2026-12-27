@@ -12,8 +12,11 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -28,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * 全部设置界面 = 单个 HTML（assets/settings.html），通过 WebView + AndroidBridge 与原生交互。
@@ -35,35 +39,99 @@ import org.json.JSONObject
  */
 class MainActivity : Activity() {
 
-    private lateinit var webView: WebView
+    private var webView: WebView? = null
 
-    @SuppressLint("SetJavaScriptEnabled")
+    /** 离开页面时从 WebView 抓取的未保存表单草稿，重建页面后在 onPageFinished 回填。 */
+    private var pendingDraft: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0d1117"))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
-            }
-            addJavascriptInterface(Bridge(), "AndroidBridge")
-        }
-        setContentView(webView)
-        webView.loadUrl("file:///android_asset/settings.html")
         requestRuntimePermissions()
         TelemetryService.start(this)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (webView == null) attachWebView()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        detachWebView()
+    }
+
     override fun onDestroy() {
-        webView.removeJavascriptInterface("AndroidBridge")
-        webView.destroy()
+        detachWebView()
         super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+        val wv = webView
+        if (wv != null && wv.canGoBack()) wv.goBack() else super.onBackPressed()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun attachWebView() {
+        val wv = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0d1117"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    val draft = pendingDraft ?: return
+                    pendingDraft = null
+                    view.evaluateJavascript(
+                        "window.__restoreDraft && window.__restoreDraft(${JSONObject.quote(draft)})",
+                        null,
+                    )
+                }
+            }
+            addJavascriptInterface(Bridge(), "AndroidBridge")
+        }
+        webView = wv
+        setContentView(wv)
+        wv.loadUrl("file:///android_asset/settings.html")
+    }
+
+    /**
+     * 页面不可见即销毁 WebView：Chromium 内核与渲染进程在设置页打开过后会常驻整个进程生命周期，
+     * 销毁后后台只剩前台服务占用；再次 onStart 时重建页面并回填离开前的未保存草稿。
+     */
+    private fun detachWebView() {
+        val wv = webView ?: return
+        webView = null
+        var destroyed = false
+        val destroy = {
+            if (!destroyed) {
+                destroyed = true
+                destroyWebViewInstance(wv)
+            }
+        }
+        // 页面正阻塞在桥接调用（如测试发送的 runBlocking）时 JS 无法执行，最多等 1.5 秒兜底直接销毁
+        val fallback = Runnable { destroy() }
+        mainHandler.postDelayed(fallback, DETACH_DRAFT_TIMEOUT_MS)
+        wv.evaluateJavascript("window.__dumpDraft ? window.__dumpDraft() : ''") { raw ->
+            mainHandler.removeCallbacks(fallback)
+            parseJsString(raw)?.takeIf { it.isNotEmpty() }?.let { pendingDraft = it }
+            destroy()
+        }
+    }
+
+    private fun destroyWebViewInstance(wv: WebView) {
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        runCatching { wv.removeJavascriptInterface("AndroidBridge") }
+        runCatching { wv.stopLoading() }
+        runCatching { wv.destroy() }
+    }
+
+    /** evaluateJavascript 的回调是带引号的 JSON 字符串字面量，这里解出原始文本。 */
+    private fun parseJsString(raw: String?): String? {
+        if (raw.isNullOrEmpty() || raw == "null") return null
+        return runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
     }
 
     private fun requestRuntimePermissions() {
@@ -303,5 +371,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PERMISSIONS = 1001
+
+        /** 等待页面吐出表单草稿的最长时间，超时即直接销毁 WebView。 */
+        private const val DETACH_DRAFT_TIMEOUT_MS = 1_500L
     }
 }

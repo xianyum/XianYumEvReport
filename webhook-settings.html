@@ -516,6 +516,8 @@
    *    AndroidBridge.testSend(jsonStr)        -> {"ok":true,"code":200,"latencyMs":123}
    *    AndroidBridge.restartPolling()         -> {"ok":true}
    *    原生可随时调用 window.__applyNativeState(stateJson) 推送最新状态。
+   *    页面不可见时原生会销毁 WebView：销毁前调用 window.__dumpDraft() 取未保存草稿（无草稿返回空串），
+   *    重建页面加载完成后调用 window.__restoreDraft(draftJson) 回填。
    *
    * 2) 应用内嵌本地 HTTP 服务（KeyPage 同款模式）：
    *    GET  /api/state
@@ -1204,6 +1206,36 @@
   window.__applyNativeState = function (json) {
     var st = parseJsonSafe(json);
     if (st) applyState(st);
+  };
+
+  /* WebView 不可见即销毁：离开前抓取未保存的表单草稿，重建页面后由原生回填 */
+  window.__dumpDraft = function () {
+    if (!dirty) return '';
+    var headers = Array.prototype.map.call($('header-rows').querySelectorAll('.header-row'), function (row) {
+      return { key: row.querySelector('.hdr-key').value, value: row.querySelector('.hdr-value').value };
+    });
+    return JSON.stringify({
+      enabled: $('chk-enabled').checked,
+      url: $('in-url').value,
+      headers: headers,
+      sendLocation: $('chk-gps').checked,
+      capacity: $('in-capacity').value,
+      carModel: $('in-model').value
+    });
+  };
+
+  window.__restoreDraft = function (json) {
+    var d = parseJsonSafe(json);
+    if (!d || typeof d !== 'object') return;
+    $('chk-enabled').checked = !!d.enabled;
+    $('chk-gps').checked = !!d.sendLocation;
+    $('in-url').value = d.url || '';
+    $('in-capacity').value = (d.capacity == null) ? '' : d.capacity;
+    $('in-model').value = d.carModel || '';
+    renderHeaderRows(d.headers || []);
+    dirty = true;
+    updateUrlHint();
+    render();
   };
 
   /* ---------- 启动 ---------- */

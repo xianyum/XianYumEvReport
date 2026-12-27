@@ -21,6 +21,7 @@
   - 运行状态：ADB 通道、车辆数据、Webhook 上报、发送节奏、最近一次发送，以及标题行右侧的内存 / CPU 占用（每 2 秒刷新）
   - ADB 权限：当前权限、重启后自动恢复 ADB、无障碍服务状态、开机自启状态，「连接 ADB（同意授权）」「打开 ADB 设置」与授权步骤弹窗
   - Webhook 配置：URL、自定义请求头、GPS 坐标开关、电池额定容量（默认 61.4 kWh）、车牌号（选填，留空则不上报 `plate` 字段）
+  - 设置页不可见时自动销毁 WebView（释放 Chromium 内核内存），再次进入时重建页面并保留未保存的表单草稿
 - **后台常驻**
   - 前台服务 + WAKELOCK 持续轮询；开机广播 / 应用更新后自动拉起服务（`BootReceiver`）
   - 未启用 Webhook 时服务仅空转，不访问 ADB
@@ -75,10 +76,10 @@
 gradle :slim:assembleDebug
 
 # 生成的 APK
-slim/build/outputs/apk/debug/slim-debug.apk
+slim/build/outputs/apk/debug/XianYumEvReport.apk
 
 # 安装并启动
-adb install -r slim/build/outputs/apk/debug/slim-debug.apk
+adb install -r slim/build/outputs/apk/debug/XianYumEvReport.apk
 adb shell am start -n cn.xianyum.evreport/.MainActivity
 ```
 
