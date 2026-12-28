@@ -4,5 +4,18 @@
         <item name="android:windowBackground">#0d1117</item>
         <item name="android:statusBarColor">#0d1117</item>
         <item name="android:navigationBarColor">#0d1117</item>
+        <!-- Android 10 起支持系统强制深色，页面本身为暗色，关闭避免颜色被系统二次反色 -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <!-- 设置页弹窗：无标题、透明背景（卡片背景由代码绘制）、点击外部关闭 -->
+    <style name="Theme.Slim.Dialog" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#3B82F6</item>
     </style>
 </resources>

@@ -8,8 +8,8 @@ import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * 精简版运行时状态（单进程共享）：服务写入，设置页通过 JS 桥读取。
- * adbStatus 取值与设置页 HTML 的 ADB_LABELS 一致：
+ * 精简版运行时状态（单进程共享）：服务写入，原生设置页读取。
+ * adbStatus 取值与设置页的 ADB 文案映射一致：
  * OK / NOT_ENABLED / OFF_AFTER_REBOOT / NO_ACCESS / HELPER_DOWN / CONNECTING / UNKNOWN
  */
 object SlimState {

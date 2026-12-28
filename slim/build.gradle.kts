@@ -3,14 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 设置页单 HTML 以仓库根目录的 webhook-settings.html 为准，构建前同步进 assets。
-val syncSettingsHtml = tasks.register<Copy>("syncSettingsHtml") {
-    from(rootProject.file("webhook-settings.html"))
-    into(layout.projectDirectory.dir("src/main/assets"))
-    rename { "settings.html" }
-}
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(syncSettingsHtml) }
-
 android {
     namespace = "cn.xianyum.evreport"
     compileSdk = 34
@@ -20,8 +12,8 @@ android {
         minSdk = 29
         // 与 BYDMate 一致：targetSdk 29 保留 DiLink 上的旧行为（后台启动服务、明文回环例外）
         targetSdk = 29
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {

@@ -1,5 +1,1 @@
-# WebView 注入的 JS 桥接方法不能被混淆/裁剪
--keepattributes JavascriptInterface
--keepclassmembers class cn.xianyum.evreport.MainActivity$Bridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# 设置页已改为原生 View 实现，不再需要 WebView / JS 桥接相关的 keep 规则。

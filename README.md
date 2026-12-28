@@ -1,6 +1,6 @@
 # XianYum车机上报（XianYumEvReport）
 
-比亚迪 DiLink 车机遥感数据采集与 Webhook 上报精简版 Android 应用：通过本机 ADB 读取车辆 `autoservice` 数据，按行驶 / 充电 / 停车自适应节奏 POST 到自定义 Webhook；支持开机自启、车机重启后自动恢复 ADB 5555 端口，并提供单个 HTML 设置页完成全部配置与状态查看。
+比亚迪 DiLink 车机遥感数据采集与 Webhook 上报精简版 Android 应用：通过本机 ADB 读取车辆 `autoservice` 数据，按行驶 / 充电 / 停车自适应节奏 POST 到自定义 Webhook；支持开机自启、车机重启后自动恢复 ADB 5555 端口，并提供原生 View 设置页完成全部配置与状态查看。
 
 ![设置页预览](docs/preview.png)
 
@@ -19,11 +19,12 @@
   - 最近一次上报的原始 JSON 可在「数据预览」弹窗中查看
 - **配置导出 / 导入**
   - 设置页「导出配置」经系统文件选择器把已保存的配置存为 JSON；卸载重装后「导入配置」恢复（覆盖当前设置）
-- **单 HTML 设置页（WebView 桥接）**
+- **原生 View 设置页**
+  - 不使用 WebView，全部界面由 Android 原生控件绘制，无 Chromium 内核与渲染进程开销，低内存低 CPU
+  - 宽屏（15.6 寸车机）左右两列布局，样式、配色、字号与触控尺寸按 1200dp / 1800dp 两档断点适配
   - 运行状态：ADB 通道、车辆数据、Webhook 上报、发送节奏、最近一次发送，以及标题行右侧的内存 / CPU 占用（每 2 秒刷新）
   - ADB 权限：当前权限、重启后自动恢复 ADB、无障碍服务状态、开机自启状态，「连接 ADB（同意授权）」「打开 ADB 设置」与授权步骤弹窗
   - Webhook 配置：URL、自定义请求头、GPS 坐标开关、电池额定容量（默认 61.4 kWh）、车牌号（选填，留空则不上报 `plate` 字段）
-  - 设置页不可见时自动销毁 WebView（释放 Chromium 内核内存），再次进入时重建页面并保留未保存的表单草稿
 - **后台常驻**
   - 前台服务 + WAKELOCK 持续轮询；开机广播 / 应用更新后自动拉起服务（`BootReceiver`）
   - 未启用 Webhook 时服务仅空转，不访问 ADB
@@ -35,15 +36,14 @@
 ├── build.gradle.kts              # 根构建脚本（AGP 8.7.3 / Kotlin 2.1.0）
 ├── settings.gradle.kts           # 仓库镜像配置，rootProject = XianYumEvReport
 ├── gradle/wrapper/               # Gradle 8.9 封装（腾讯云镜像）
-├── webhook-settings.html         # 设置页 HTML 源文件（构建前自动同步到 assets）
 ├── docs/preview.png              # 设置页预览图
 └── slim/                         # 唯一应用模块（applicationId: cn.xianyum.evreport）
     ├── build.gradle.kts
     └── src/main/
         ├── AndroidManifest.xml
-        ├── assets/settings.html  # 构建生成，不入库
         ├── kotlin/cn/xianyum/evreport/
-        │   ├── MainActivity.kt   # WebView 设置页 + AndroidBridge
+        │   ├── MainActivity.kt   # 原生设置页宿主 + 业务逻辑（保存 / ADB / 测试发送 / 导出导入）
+        │   ├── ui/               # 原生设置页：SettingsScreen（页面）、Dialogs（弹窗）、Ui（配色尺寸）、ToggleSwitch
         │   ├── SlimApp.kt        # 应用入口与依赖装配
         │   ├── SlimSettings.kt   # SharedPreferences 配置读写与校验
         │   ├── SlimState.kt      # 运行状态快照（供设置页读取）
@@ -77,11 +77,11 @@
 # 构建调试包（Windows 上请使用本机 Gradle 8.9 的 gradle.bat，或安装 Gradle 后执行 gradle）
 gradle :slim:assembleDebug
 
-# 生成的 APK（文件名带 versionName，如 XianYumEvReport-v1.0.0.apk）
-slim/build/outputs/apk/debug/XianYumEvReport-v1.0.0.apk
+# 生成的 APK（文件名带 versionName，如 XianYumEvReport-v1.1.0.apk）
+slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
 
 # 安装并启动
-adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.0.0.apk
+adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
 adb shell am start -n cn.xianyum.evreport/.MainActivity
 ```
 

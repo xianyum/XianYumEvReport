@@ -12,7 +12,7 @@ import java.util.Locale
 object StartupLog {
     private const val PREFS = "evreport_startup_log"
     private const val KEY_LINES = "lines"
-    private const val MAX_LINES = 24
+    private const val MAX_LINES = 30
 
     @Synchronized
     fun append(context: Context, event: String) {
