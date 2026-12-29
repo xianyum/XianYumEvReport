@@ -51,4 +51,6 @@ androidComponents {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // 纯 Java 二维码编码器（约 40KB，无传递依赖），用于手机扫码录入 Webhook 配置
+    implementation("io.nayuki:qrcodegen:1.8.0")
 }

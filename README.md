@@ -1,5 +1,7 @@
 # XianYum车机上报（XianYumEvReport）
 
+[English](README.en.md)
+
 比亚迪 DiLink 车机遥感数据采集与 Webhook 上报精简版 Android 应用：通过本机 ADB 读取车辆 `autoservice` 数据，按行驶 / 充电 / 停车自适应节奏 POST 到自定义 Webhook；支持开机自启、车机重启后自动恢复 ADB 5555 端口，并提供原生 View 设置页完成全部配置与状态查看。
 
 ![设置页预览](docs/preview.png)
@@ -15,6 +17,7 @@
 - **Webhook 上报**
   - 支持任意 `http://` 或 `https://` 地址，值按原样 POST
   - 自定义请求头：名称 / 值一行展示，可动态添加多组
+  - **手机扫码录入**：车机显示二维码，手机连接同一 Wi-Fi（或车机热点）后扫码，在手机页面填写 Webhook URL 与请求头并提交，车机自动保存并开启 Webhook（仅弹窗打开期间临时起本地页面，5 分钟有效，无常驻开销）
   - 「立即测试发送」与「上报记录」查看，测试发送与正式上报同样更新最近一次发送状态
   - 最近一次上报的原始 JSON 可在「数据预览」弹窗中查看
 - **配置导出 / 导入**
@@ -37,13 +40,15 @@
 ├── settings.gradle.kts           # 仓库镜像配置，rootProject = XianYumEvReport
 ├── gradle/wrapper/               # Gradle 8.9 封装（腾讯云镜像）
 ├── docs/preview.png              # 设置页预览图
+├── docs/phone-scan.jpg           # 手机扫码录入 Webhook 预览图
 └── slim/                         # 唯一应用模块（applicationId: cn.xianyum.evreport）
     ├── build.gradle.kts
     └── src/main/
         ├── AndroidManifest.xml
         ├── kotlin/cn/xianyum/evreport/
         │   ├── MainActivity.kt   # 原生设置页宿主 + 业务逻辑（保存 / ADB / 测试发送 / 导出导入）
-        │   ├── ui/               # 原生设置页：SettingsScreen（页面）、Dialogs（弹窗）、Ui（配色尺寸）、ToggleSwitch
+        │   ├── ui/               # 原生设置页：SettingsScreen（页面）、Dialogs（弹窗）、Ui（配色尺寸）、ToggleSwitch、QrCodeView
+        │   ├── config/           # 手机扫码录入：PhoneConfigServer（临时 HTTP 服务）、PhoneConfigPage、LanAddress
         │   ├── SlimApp.kt        # 应用入口与依赖装配
         │   ├── SlimSettings.kt   # SharedPreferences 配置读写与校验
         │   ├── SlimState.kt      # 运行状态快照（供设置页读取）
@@ -58,7 +63,7 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| JDK | 17 及以上（已验证 JDK 21） |
+| JDK | 17 |
 | Android SDK | Platform 34、Build-Tools 34.0.0 |
 | Gradle | 8.9（Wrapper 已指向腾讯云镜像） |
 | Android 版本 | minSdk 29（Android 10）、targetSdk 29、compileSdk 34 |
@@ -68,7 +73,7 @@
 **Android Studio**
 
 1. Open 项目根目录（包含 `settings.gradle.kts` 的目录）
-2. Gradle JDK 选择 JDK 21，等待同步完成
+2. Gradle JDK 选择 JDK 17，等待同步完成
 3. 运行配置选择 `slim`，设备选择模拟器或已连接的车机 / 平板，点击 ▶ 运行
 
 **命令行**
@@ -92,8 +97,12 @@ adb shell am start -n cn.xianyum.evreport/.MainActivity
 1. 在车机 / 平板安装并打开「XianYum车机上报」，允许定位权限（用于 `lat / lon / heading`）
 2. 在车机开发者设置中打开无线 ADB 调试，点击设置页「连接 ADB（同意授权）」，在车机弹出的对话框中点 **Allow** 并勾选始终允许
 3. 连接成功后应用会自动完成自授权与无障碍服务启用，可看到「重启后自动恢复 ADB」「无障碍服务」「开机自启」变为已开启
-4. 填写 Webhook URL（`http://` 或 `https://`），按需添加自定义请求头、电池容量、车牌号，打开「启用 Webhook 上报」并保存
+4. 填写 Webhook URL（`http://` 或 `https://`），按需添加自定义请求头、电池容量、车牌号，打开「启用 Webhook 上报」并保存；也可点 Webhook 卡片右上角「扫码录入」，用手机扫码填写 URL 与请求头，提交后车机自动保存并开启 Webhook
 5. 点击「立即测试发送」，在「数据预览 / 字段说明」中确认最近一次上报的 JSON
+
+![手机扫码录入 Webhook](docs/phone-scan.jpg)
+
+> 手机扫码录入：车机弹窗显示二维码，手机连接同一 Wi-Fi（或车机热点）扫码后填写 Webhook URL 与请求头，点「发送到车机」即保存，弹窗自动关闭。
 
 ## 上报字段
 

@@ -287,11 +287,12 @@ class TelemetryService : Service() {
                 locationListener,
                 Looper.getMainLooper(),
             )
+            // 仅在注册成功后置位；失败（GPS 未就绪 / 无权限等）保留重试机会
+            locationRegistered = true
         } catch (e: Exception) {
             Log.w(TAG, "location updates unavailable: ${e.message}")
         }
         locationManager?.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { lastLocation = it }
-        locationRegistered = true
     }
 
     private fun acquireWakeLock() {

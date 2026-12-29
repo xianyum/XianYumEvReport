@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.method.ScrollingMovementMethod
@@ -15,7 +18,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import cn.xianyum.evreport.R
+import cn.xianyum.evreport.config.LanAddress
+import cn.xianyum.evreport.config.PhoneConfigServer
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -208,6 +214,154 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
         scroll.addView(list)
         card.addView(scroll, ui.lp(match, wrap))
         dialog = showDialog(card)
+    }
+
+    /* ---------- 手机扫码录入 Webhook ---------- */
+
+    /**
+     * 车机显示二维码，手机扫码打开临时页面填写 Webhook URL 与请求头。
+     * 仅在弹窗打开期间启动本地服务，关闭弹窗 / 保存成功 / 5 分钟超时都会立即停止。
+     * [onSubmit] 在服务线程执行，返回 null 表示保存成功，否则返回错误文案回显到手机页面。
+     */
+    fun showPhoneConfig(
+        initialConfig: JSONObject,
+        onSubmit: (JSONObject) -> String?,
+        onSaved: () -> Unit,
+    ): Dialog {
+        var dialog: Dialog? = null
+        var server: PhoneConfigServer? = null
+        var sessionId = 0
+        val mainHandler = Handler(Looper.getMainLooper())
+        val card = modalCard()
+        card.addView(header("手机扫码录入 Webhook", "手机扫码填写 URL 与请求头") { dialog?.dismiss() }, ui.lp(match, wrap, b = ui.pick(10f, 12f, 14f)))
+
+        val host = LanAddress.find()
+        if (host == null) {
+            card.addView(
+                paragraph("", "车机当前没有可用的局域网地址。请先把车机连接到 Wi-Fi，或打开车机热点并让手机连上，再重新打开本弹窗；也可以关闭后直接在车机上手动填写。")
+            )
+            val ok = ui.button("知道了", primary = true) { dialog?.dismiss() }
+            card.addView(ok, ui.lp(match, wrap, t = ui.pick(14f, 18f, 22f)))
+            val d = showDialog(card)
+            dialog = d
+            return d
+        }
+
+        val qrSize = ui.pick(190f, 230f, 280f)
+        val qrView = QrCodeView(activity).apply { layoutParams = ui.lp(qrSize, qrSize) }
+        val urlText = ui.text("", 12f, Palette.CODE, mono = true).apply { setLineSpacing(0f, 1.25f) }
+        val statusText = ui.text("", 13f, Palette.MUTED).apply { setLineSpacing(0f, 1.2f) }
+        val info = ui.vertical().apply {
+            layoutParams = ui.lp(0, wrap, weight = 1f, l = ui.pick(14f, 18f, 22f))
+        }
+        info.addView(ui.text("操作步骤", 13.5f, Palette.TEXT, bold = true))
+        info.addView(
+            ui.text(
+                "1. 手机连接与车机相同的 Wi-Fi（或车机热点）\n2. 用手机相机 / 浏览器扫描左侧二维码\n3. 在打开的页面填写 Webhook URL 与请求头，点「发送到车机」\n4. 车机收到后自动保存并关闭本弹窗",
+                12.5f,
+                Palette.BODY,
+            ).apply {
+                setLineSpacing(0f, 1.3f)
+                layoutParams = ui.lp(match, wrap, t = ui.dp(6f))
+            }
+        )
+        info.addView(
+            ui.text("扫码打不开？可在手机浏览器手动输入：", 12f, Palette.MUTED).apply {
+                layoutParams = ui.lp(match, wrap, t = ui.pick(10f, 12f, 14f))
+            }
+        )
+        info.addView(urlText, ui.lp(match, wrap, t = ui.dp(4f)))
+        info.addView(statusText, ui.lp(match, wrap, t = ui.pick(10f, 12f, 14f)))
+
+        fun startSession() {
+            val old = server
+            server = null
+            old?.stop()
+            val id = ++sessionId
+            val session = PhoneConfigServer(
+                initialConfig = initialConfig.toString(),
+                onSubmit = onSubmit,
+                onEnded = { reason ->
+                    mainHandler.post {
+                        if (id != sessionId) return@post
+                        when (reason) {
+                            PhoneConfigServer.EndReason.SAVED -> {
+                                statusText.text = "已保存"
+                                statusText.setTextColor(Palette.OK)
+                                dialog?.dismiss()
+                                onSaved()
+                            }
+                            PhoneConfigServer.EndReason.TIMEOUT -> {
+                                qrView.setText(null)
+                                urlText.text = "—"
+                                statusText.text = "二维码已过期，请点「刷新二维码」"
+                                statusText.setTextColor(Palette.WARN)
+                            }
+                            PhoneConfigServer.EndReason.ERROR -> {
+                                qrView.setText(null)
+                                urlText.text = "—"
+                                statusText.text = "服务异常，请点「刷新二维码」重试"
+                                statusText.setTextColor(Palette.ERR)
+                            }
+                            PhoneConfigServer.EndReason.CLOSED -> {
+                                qrView.setText(null)
+                                urlText.text = "—"
+                                statusText.text = "会话已关闭，请点「刷新二维码」重试"
+                                statusText.setTextColor(Palette.WARN)
+                            }
+                        }
+                    }
+                },
+            )
+            server = session
+            if (session.start()) {
+                val url = session.url(host)
+                qrView.setText(url)
+                urlText.text = url
+                statusText.text = "等待手机提交…（5 分钟内有效）"
+                statusText.setTextColor(Palette.MUTED)
+            } else {
+                qrView.setText(null)
+                urlText.text = "—"
+                statusText.text = "服务启动失败，请点「刷新二维码」重试"
+                statusText.setTextColor(Palette.ERR)
+            }
+        }
+
+        var lastRefreshAt = 0L
+        val btnRefresh = ui.button("刷新二维码", compact = true) {
+            // 防连点：重启会话会重建 socket / 线程，500ms 内忽略重复点击
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRefreshAt < 500L) return@button
+            lastRefreshAt = now
+            startSession()
+        }
+        val btnCancel = ui.button("取消", ghost = true, compact = true) { dialog?.dismiss() }
+        val btnRow = ui.horizontal()
+        btnRefresh.layoutParams = ui.lp(0, wrap, weight = 1f, r = ui.pick(8f, 10f, 12f))
+        btnCancel.layoutParams = ui.lp(0, wrap, weight = 1f)
+        btnRow.addView(btnRefresh)
+        btnRow.addView(btnCancel)
+        info.addView(btnRow, ui.lp(match, wrap, t = ui.pick(12f, 14f, 16f)))
+
+        val body = ui.horizontal().apply { gravity = Gravity.TOP }
+        body.addView(qrView)
+        body.addView(info)
+        card.addView(body, ui.lp(match, wrap))
+
+        val d = showDialog(card)
+        dialog = d
+        // 避免误触外部区域关闭导致会话中断
+        d.setCanceledOnTouchOutside(false)
+        d.setOnDismissListener {
+            sessionId++
+            val s = server
+            server = null
+            s?.stop()
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+        startSession()
+        return d
     }
 
     /* ---------- 数据预览 ---------- */

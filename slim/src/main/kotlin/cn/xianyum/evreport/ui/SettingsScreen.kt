@@ -1,6 +1,7 @@
 package cn.xianyum.evreport.ui
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -36,6 +37,7 @@ interface SettingsActions {
     fun onTest(form: JSONObject)
     fun onExport()
     fun onImport()
+    fun onPhoneConfig()
     fun onPickImport(uri: String)
     fun onOpenAutostart()
     fun onDismissAutostart()
@@ -66,6 +68,7 @@ class SettingsScreen(
 
     private var lastState: JSONObject? = null
     private var previewDialog: Dialogs.PreviewDialog? = null
+    private var phoneConfigDialog: Dialog? = null
     private var lastVersionText: String? = null
     private var lastMemDot: String? = null
     private var lastMemText: String? = null
@@ -109,9 +112,11 @@ class SettingsScreen(
         root.addView(toastView)
     }
 
-    /** Activity 销毁时清理定时任务。 */
+    /** Activity 销毁或页面重建时清理定时任务，并关闭手机扫码弹窗（同时停止其本地服务）。 */
     fun release() {
         toastHandler.removeCallbacksAndMessages(null)
+        runCatching { phoneConfigDialog?.dismiss() }
+        phoneConfigDialog = null
     }
 
     /* ---------- 页面骨架 ---------- */
@@ -394,7 +399,12 @@ class SettingsScreen(
 
     private fun buildWebhookCard(): View {
         val card = ui.card()
-        card.addView(cardTitle("Webhook 设置", "遥测数据 POST 到你的服务器"), ui.lp(match, wrap, b = ui.pick(12f, 14f, 16f)))
+        val titleRow = cardTitle("Webhook 设置", "遥测数据 POST 到你的服务器")
+        titleRow.addView(View(activity), ui.lp(0, 1, weight = 1f))
+        // 手机扫码录入：在手机上填写 URL 与请求头后提交回车机（仅弹窗打开期间临时起一个本地页面）
+        val btnScan = ui.button("扫码录入", compact = true) { actions.onPhoneConfig() }
+        titleRow.addView(btnScan, ui.lp(wrap, wrap, l = ui.dp(8f)))
+        card.addView(titleRow, ui.lp(match, wrap, b = ui.pick(12f, 14f, 16f)))
 
         // 启用开关
         val (enabledRow, swEnabled) = ui.switchRow("启用 Webhook 上报", "关闭后仅轮询，不发送任何数据", false) { }
@@ -490,8 +500,8 @@ class SettingsScreen(
         busyButtons.add(btnTest)
         busyButtons.add(btnExport)
         busyButtons.add(btnImport)
-        val row = ui.horizontal()
         val gap = ui.pick(10f, 14f, 16f)
+        val row = ui.horizontal()
         listOf(btnSave, btnTest, btnExport, btnImport).forEachIndexed { i, b ->
             b.layoutParams = ui.lp(0, wrap, weight = 1f, r = if (i < 3) gap else 0)
             row.addView(b)
@@ -827,6 +837,15 @@ class SettingsScreen(
     }
 
     /* ---------- 弹窗入口 ---------- */
+
+    fun showPhoneConfig(
+        initialConfig: JSONObject,
+        onSubmit: (JSONObject) -> String?,
+        onSaved: () -> Unit,
+    ) {
+        if (phoneConfigDialog?.isShowing == true) return
+        phoneConfigDialog = dialogs.showPhoneConfig(initialConfig, onSubmit, onSaved)
+    }
 
     fun showImportPicker(files: JSONArray) {
         dialogs.showImport(files) { uri -> actions.onPickImport(uri) }

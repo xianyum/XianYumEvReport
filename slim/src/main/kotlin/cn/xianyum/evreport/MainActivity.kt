@@ -37,6 +37,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 应用唯一的界面：原生 View 实现的设置页（等价迁移原 webhook-settings.html，不再使用 WebView）。
@@ -287,6 +288,31 @@ class MainActivity : Activity(), SettingsActions {
                 screen.showImportPicker(files)
             }
         }
+    }
+
+    override fun onPhoneConfig() {
+        val app = SlimApp.get(applicationContext)
+        val initial = JSONObject()
+            .put("url", app.settings.webhookUrl)
+            .put("headers", app.settings.toJson().optJSONArray("headers") ?: JSONArray())
+        screen.showPhoneConfig(
+            initialConfig = initial,
+            onSubmit = { config ->
+                // 覆盖 URL 与请求头，并自动开启 Webhook；其余已保存设置保持不变，校验规则复用 applyJson
+                val merged = app.settings.toJson()
+                merged.put("enabled", true)
+                merged.put("url", config.optString("url", "").trim())
+                merged.put("headers", config.optJSONArray("headers") ?: JSONArray())
+                app.settings.applyJson(merged)
+            },
+            onSaved = {
+                if (isFinishing || isDestroyed) return@showPhoneConfig
+                TelemetryService.start(applicationContext)
+                screen.bindForm(app.settings.toJson())
+                screen.showToast("手机配置已保存", true)
+                refreshState()
+            },
+        )
     }
 
     override fun onPickImport(uriText: String) {
