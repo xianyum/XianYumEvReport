@@ -157,7 +157,7 @@ class MainActivity : Activity(), SettingsActions {
         setBusy(true)
         refreshState()
         SlimApp.scope.launch {
-            val result = runCatching { app.adbClient.connect() }
+            val result = app.adbClient.connect()
             val failure = app.adbClient.lastConnectFailure()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
