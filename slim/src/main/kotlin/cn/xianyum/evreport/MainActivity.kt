@@ -157,7 +157,8 @@ class MainActivity : Activity(), SettingsActions {
         setBusy(true)
         refreshState()
         SlimApp.scope.launch {
-            val result = app.adbClient.connect()
+            // runCatching 只负责防崩；getOrElse 把外层剥掉，result 就是 connect() 的真实结果
+            val result = runCatching { app.adbClient.connect() }.getOrElse { t -> if (t is CancellationException) throw t else Result.failure(t) }
             val failure = app.adbClient.lastConnectFailure()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
