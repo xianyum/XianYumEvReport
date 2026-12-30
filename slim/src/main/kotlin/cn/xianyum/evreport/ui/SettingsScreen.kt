@@ -352,7 +352,7 @@ class SettingsScreen(
         row.gravity = Gravity.CENTER_VERTICAL
         val gap = ui.pick(10f, 14f, 16f)
         val btnRefresh = ui.button("刷新状态") { actions.onRefresh() }
-        val btnPreview = ui.button("数据预览 / 字段说明") { openPreview() }
+        val btnPreview = ui.button("上报记录") { openPreview() }
         val btnLog = ui.button("保活日志") { dialogs.showStartupLog(StartupLog.read(activity)) }
         listOf(btnRefresh, btnPreview, btnLog).forEachIndexed { i, b ->
             b.layoutParams = ui.lp(0, wrap, weight = 1f, r = if (i < 2) gap else 0)
@@ -404,7 +404,8 @@ class SettingsScreen(
         // 手机扫码录入：在手机上填写 URL 与请求头后提交回车机（仅弹窗打开期间临时起一个本地页面）
         val btnScan = ui.button("扫码录入", compact = true) { actions.onPhoneConfig() }
         titleRow.addView(btnScan, ui.lp(wrap, wrap, l = ui.dp(8f)))
-        card.addView(titleRow, ui.lp(match, wrap, b = ui.pick(12f, 14f, 16f)))
+        // 下方开关行自带上下内边距，标题行不再额外加底部间距，避免中间空隙过大
+        card.addView(titleRow, ui.lp(match, wrap))
 
         // 启用开关
         val (enabledRow, swEnabled) = ui.switchRow("启用 Webhook 上报", "关闭后仅轮询，不发送任何数据", false) { }
@@ -844,7 +845,13 @@ class SettingsScreen(
         onSaved: () -> Unit,
     ) {
         if (phoneConfigDialog?.isShowing == true) return
-        phoneConfigDialog = dialogs.showPhoneConfig(initialConfig, onSubmit, onSaved)
+        phoneConfigDialog = dialogs.showPhoneConfig(
+            initialConfig = initialConfig,
+            onSubmit = onSubmit,
+            onSaved = onSaved,
+            // 关闭后释放引用，避免已 dismiss 的 Dialog 连同视图树和回调一直被设置页持有
+            onDismissed = { phoneConfigDialog = null },
+        )
     }
 
     fun showImportPicker(files: JSONArray) {

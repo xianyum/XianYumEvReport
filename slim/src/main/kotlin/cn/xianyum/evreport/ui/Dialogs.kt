@@ -9,11 +9,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.method.ScrollingMovementMethod
 import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -227,6 +228,7 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
         initialConfig: JSONObject,
         onSubmit: (JSONObject) -> String?,
         onSaved: () -> Unit,
+        onDismissed: () -> Unit = {},
     ): Dialog {
         var dialog: Dialog? = null
         var server: PhoneConfigServer? = null
@@ -244,6 +246,7 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
             card.addView(ok, ui.lp(match, wrap, t = ui.pick(14f, 18f, 22f)))
             val d = showDialog(card)
             dialog = d
+            d.setOnDismissListener { onDismissed() }
             return d
         }
 
@@ -359,6 +362,7 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
             server = null
             s?.stop()
             mainHandler.removeCallbacksAndMessages(null)
+            onDismissed()
         }
         startSession()
         return d
@@ -432,11 +436,22 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
             background = ui.rounded(Palette.INPUT_BG, Palette.LINE, 1f, 10f)
             setPadding(ui.pick(12f, 14f, 14f), ui.pick(12f, 14f, 14f), ui.pick(12f, 14f, 14f), ui.pick(12f, 14f, 14f))
             setLineSpacing(0f, 1.3f)
-            maxHeight = (ui.screenHeightPx * 0.38f).toInt()
-            isVerticalScrollBarEnabled = true
-            movementMethod = ScrollingMovementMethod.getInstance()
         }
-        foldBody.addView(jsonText, ui.lp(match, wrap))
+        // 用独立的 ScrollView 承载 JSON：高度限制为 38vh，超出部分在 JSON 区域内滚动。
+        // 触摸时禁止外层弹窗 ScrollView 抢手势，否则外层会拦截拖动导致 JSON 无法上下滑动。
+        val jsonScroll = MaxHeightScrollView(activity, (ui.screenHeightPx * 0.38f).toInt())
+        jsonScroll.addView(jsonText, FrameLayout.LayoutParams(match, wrap))
+        jsonScroll.isVerticalScrollBarEnabled = true
+        jsonScroll.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+        foldBody.addView(jsonScroll, ui.lp(match, wrap))
         fold.addView(summary, ui.lp(match, wrap))
         fold.addView(foldBody, ui.lp(match, wrap))
         var expanded = false
