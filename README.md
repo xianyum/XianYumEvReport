@@ -82,11 +82,11 @@
 # 构建调试包（Windows 上请使用本机 Gradle 8.9 的 gradle.bat，或安装 Gradle 后执行 gradle）
 gradle :slim:assembleDebug
 
-# 生成的 APK（文件名带 versionName，如 XianYumEvReport-v1.1.0.apk）
-slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
+# 生成的 APK（文件名带 versionName，如 XianYumEvReport-v1.2.0.apk）
+slim/build/outputs/apk/debug/XianYumEvReport-v1.2.0.apk
 
 # 安装并启动
-adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
+adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.2.0.apk
 adb shell am start -n cn.xianyum.evreport/.MainActivity
 ```
 

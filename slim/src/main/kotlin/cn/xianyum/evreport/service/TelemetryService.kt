@@ -58,25 +58,52 @@ class TelemetryService : Service() {
 
     @Volatile private var lastLocation: Location? = null
     @Volatile private var locationRegistered: Boolean = false
+    @Volatile private var locationRegisteredAtElapsed: Long = 0L
+    @Volatile private var lastLocationCallbackAtElapsed: Long = 0L
+    @Volatile private var lastLocationFailLogAtMs: Long = 0L
+    @Volatile private var lastLocationRegisterError: String = ""
 
+    // DiLink 3.0/4.0（Android 10）上 LocationListener 的 onProviderEnabled/onProviderDisabled/
+    // onStatusChanged 是抽象方法（compileSdk 34 中为 default），必须显式 override：
+    // 否则点火开关导致 GPS provider 启停时，系统回调会抛 AbstractMethodError 杀死进程。
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             lastLocation = location
+            lastLocationCallbackAtElapsed = SystemClock.elapsedRealtime()
         }
 
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) { }
 
-        override fun onProviderEnabled(provider: String) { }
+        override fun onProviderEnabled(provider: String) {
+            // DiLink 点火时 GPS provider 随点火开关启停：恢复后强制重注册一次，
+            // 避免熄火/休眠期间系统侧监听丢失后一直收不到坐标
+            if (provider == LocationManager.GPS_PROVIDER) {
+                markLocationRegistered(false)
+                val ok = registerLocationUpdates(force = true)
+                StartupLog.append(
+                    applicationContext,
+                    StartupLog.CAT_GPS,
+                    "GPS provider 恢复，重注册" + if (ok) "成功" else "失败：${lastLocationRegisterError.ifBlank { "未知错误" }}",
+                )
+            }
+        }
 
-        override fun onProviderDisabled(provider: String) { }
+        override fun onProviderDisabled(provider: String) {
+            // 不注销（Android 会保留请求，待 provider 恢复后继续派发），仅标记为待补注册，
+            // 让后续 tick 以当前 provider 状态重新确认注册（显式关闭时注册也不跳过）
+            if (provider == LocationManager.GPS_PROVIDER) {
+                markLocationRegistered(false)
+            }
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         stopping = false
         SlimState.serviceRunning = true
-        StartupLog.append(applicationContext, "服务启动（pid=${android.os.Process.myPid()}）")
+        StartupLog.append(applicationContext, StartupLog.CAT_SERVICE, "服务启动（pid=${android.os.Process.myPid()}）")
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         acquireWakeLock()
@@ -103,18 +130,21 @@ class TelemetryService : Service() {
     /** 从最近任务划掉应用时，前台服务继续运行并补一次保活调度。 */
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.i(TAG, "task removed, keeping foreground service alive")
-        StartupLog.append(applicationContext, "任务被划掉，保持服务")
+        StartupLog.append(applicationContext, StartupLog.CAT_SERVICE, "任务被划掉，保持服务")
         runCatching { start(applicationContext) }
         scheduleWatchdog(applicationContext)
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         SlimState.serviceRunning = false
         StartupLog.append(
             applicationContext,
+            StartupLog.CAT_SERVICE,
             if (stopping) "服务主动停止" else "服务被销毁（非主动），3 秒后闹钟拉起",
         )
+        markLocationRegistered(false)
         job?.cancel()
         scope.cancel()
         runCatching { locationManager?.removeUpdates(locationListener) }
@@ -144,7 +174,7 @@ class TelemetryService : Service() {
                 val reading = runCatching { app.reader.fetch() }.getOrNull()
                 if (reading == null) {
                     if (adbOnline || consecutiveNull == 0) {
-                        StartupLog.append(applicationContext, "ADB 不可用，等待恢复")
+                        StartupLog.append(applicationContext, StartupLog.CAT_ADB, "ADB 不可用，等待恢复")
                         adbOnline = false
                     }
                     updateAdbStatusAfterFailure(app)
@@ -159,7 +189,7 @@ class TelemetryService : Service() {
                 consecutiveNull = 0
                 if (!adbOnline) {
                     adbOnline = true
-                    StartupLog.append(applicationContext, "ADB 已连接，开始上报")
+                    StartupLog.append(applicationContext, StartupLog.CAT_ADB, "ADB 已连接，开始上报")
                     // ADB 恢复后补一次无障碍自愈：覆盖安装/重启后卡在未绑定、且此前无 ADB 通道无法 force-stop 恢复的情况
                     app.restoreManager.requestAccessibilitySelfHeal("adb_connected")
                 }
@@ -171,12 +201,13 @@ class TelemetryService : Service() {
                 val now = System.currentTimeMillis()
                 SlimState.lastPollAt = now
 
-                // 定位权限可能在服务启动后才授予：每个 tick 尝试补注册一次
-                if (app.settings.webhookSendLocation) registerLocationUpdates()
-                val location = if (app.settings.webhookSendLocation) freshLocation(now) else null
+                // 定位权限可能在服务启动后才授予：每个 tick 确保注册，长时间无回调则重注册
+                if (app.settings.webhookSendLocation) ensureLocationLive()
+                val location = if (app.settings.webhookSendLocation) freshLocation() else null
                 if (location != null) {
                     SlimState.lastLat = location.latitude
                     SlimState.lastLon = location.longitude
+                    SlimState.gpsFixAt = now
                     if (location.hasBearing()) SlimState.lastHeading = location.bearing.toDouble()
                 }
 
@@ -200,6 +231,13 @@ class TelemetryService : Service() {
                 val trigger = if (intent?.action == Intent.ACTION_USER_PRESENT) "user_present" else "screen_on"
                 app.restoreManager.requestAttempt(trigger)
                 app.restoreManager.requestAccessibilitySelfHeal(trigger)
+                // DiLink 点火唤醒车机时会亮屏：不等轮询间隔，立即强制重注册 GPS
+                // （熄火时系统关闭 GPS provider，此时 provider 通常已恢复）
+                if (app.settings.webhookSendLocation) {
+                    markLocationRegistered(false)
+                    val ok = registerLocationUpdates(force = true)
+                    Log.i(TAG, "screen wake ($trigger), re-register location: ok=$ok")
+                }
             }
         }
         val filter = IntentFilter().apply {
@@ -260,9 +298,12 @@ class TelemetryService : Service() {
         }
     }
 
-    private fun freshLocation(nowMs: Long): Location? {
-        val loc = lastLocation ?: lastKnownFromSystem()
-        return loc?.takeIf { it.time in (nowMs - LOCATION_FRESH_MS)..nowMs }
+    private fun freshLocation(): Location? {
+        // 缓存点过期时不能被它挡住：导航等其它应用可能已刷新系统 lastKnown，继续向系统兜底查询
+        lastLocation?.takeIf { isFresh(it) }?.let { return it }
+        val fromSystem = lastKnownFromSystem() ?: return null
+        lastLocation = fromSystem
+        return fromSystem
     }
 
     private fun lastKnownFromSystem(): Location? {
@@ -270,16 +311,76 @@ class TelemetryService : Service() {
         val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) return null
         val lm = locationManager ?: return null
-        return runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
-            ?: runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { provider -> runCatching { lm.getLastKnownLocation(provider) }.getOrNull() }
+            .filter { isFresh(it) }
+            .maxByOrNull { it.elapsedRealtimeNanos }
     }
 
-    private fun registerLocationUpdates() {
-        if (locationRegistered) return
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+    /**
+     * 定位点新鲜度以单调时钟 elapsedRealtimeNanos 为准（与 BYDMate 一致）。
+     * 不用 Location.time + System.currentTimeMillis()：车机休眠唤醒 / NTP 校时导致墙钟跳变时，
+     * 会把有效定位全部误判为过期（或把陈旧点误判为新鲜）。
+     * provider 未写入单调时间戳（为 0）时才退回墙钟比较。
+     */
+    private fun isFresh(location: Location?): Boolean {
+        if (location == null) return false
+        val stamp = location.elapsedRealtimeNanos
+        val ageMs = if (stamp > 0L) {
+            (SystemClock.elapsedRealtimeNanos() - stamp) / 1_000_000L
+        } else {
+            System.currentTimeMillis() - location.time
+        }
+        return ageMs in 0..LOCATION_FRESH_MS
+    }
+
+    /**
+     * 每个 tick 调用：确保已注册；若长时间收不到定位回调（熄火时 provider 被系统关闭、
+     * 休眠唤醒后系统侧注册丢失等），低频强制重注册一次，不必等进程重启 / 重启车机。
+     */
+    private fun ensureLocationLive() {
+        if (!locationRegistered) {
+            registerLocationUpdates()
+            if (!locationRegistered) return
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val lastActivityElapsed = maxOf(locationRegisteredAtElapsed, lastLocationCallbackAtElapsed)
+        if (lastActivityElapsed <= 0L || nowElapsed - lastActivityElapsed < LOCATION_REREGISTER_STALE_MS) return
+        val idleMs = nowElapsed - lastActivityElapsed
+        Log.i(TAG, "no location callback for ${idleMs}ms, re-registering")
+        val ok = registerLocationUpdates(force = true)
+        StartupLog.append(
+            applicationContext,
+            StartupLog.CAT_GPS,
+            "GPS ${idleMs / 1000} 秒无回调，自动重注册" + if (ok) "成功" else "失败：${lastLocationRegisterError.ifBlank { "未知错误" }}",
+        )
+    }
+
+    private fun markLocationRegistered(value: Boolean) {
+        locationRegistered = value
+        SlimState.gpsRegistered = value
+    }
+
+    /**
+     * 无论 GPS provider 当前是否启用都尝试注册（DiLink 点火会关闭 GPS，Android 会保留请求并在
+     * provider 恢复后派发，不能因为注册时 provider 关闭就跳过，参见 BYDMate #361）。
+     */
+    @Synchronized
+    private fun registerLocationUpdates(force: Boolean = false): Boolean {
+        if (locationRegistered && !force) return true
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            lastLocationRegisterError = "未授予定位权限"
+            return false
+        }
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            lastLocationRegisterError = "定位服务不可用"
+            return false
+        }
         locationManager = lm
+        var ok = false
         try {
+            if (force) runCatching { lm.removeUpdates(locationListener) }
             lm.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
                 1000L,
@@ -287,12 +388,43 @@ class TelemetryService : Service() {
                 locationListener,
                 Looper.getMainLooper(),
             )
-            // 仅在注册成功后置位；失败（GPS 未就绪 / 无权限等）保留重试机会
-            locationRegistered = true
+            ok = true
+            lastLocationRegisterError = ""
         } catch (e: Exception) {
-            Log.w(TAG, "location updates unavailable: ${e.message}")
+            val reason = e.message ?: e.javaClass.simpleName
+            lastLocationRegisterError = reason
+            Log.w(TAG, "location updates unavailable: $reason")
+            // 失败原因写入运行日志便于设置页查看；每个 tick 都会重试，节流避免刷满环形日志
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastLocationFailLogAtMs > LOCATION_FAIL_LOG_INTERVAL_MS) {
+                lastLocationFailLogAtMs = nowMs
+                StartupLog.append(applicationContext, StartupLog.CAT_GPS, "GPS 注册失败：$reason")
+            }
         }
-        locationManager?.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { lastLocation = it }
+        // 仅在注册成功后置位；失败（GPS 未就绪 / 无权限等）保留重试机会
+        markLocationRegistered(ok)
+        if (ok) locationRegisteredAtElapsed = SystemClock.elapsedRealtime()
+        val seed = runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+        if (seed != null && isFresh(seed) && !isFresh(lastLocation)) lastLocation = seed
+        return ok
+    }
+
+    /** 设置页「重新注册」按钮：手动强制重注册 GPS 监听，返回给用户的结果文案。 */
+    fun forceReregisterLocation(): String {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            StartupLog.append(applicationContext, StartupLog.CAT_GPS, "手动重注册 GPS 失败：未授予定位权限")
+            return "未授予定位权限"
+        }
+        markLocationRegistered(false)
+        val ok = registerLocationUpdates(force = true)
+        Log.i(TAG, "manual re-register location: ok=$ok")
+        if (ok) {
+            StartupLog.append(applicationContext, StartupLog.CAT_GPS, "手动重注册 GPS 成功")
+            return "已重新注册 GPS 监听"
+        }
+        val reason = lastLocationRegisterError.ifBlank { "未知错误" }
+        StartupLog.append(applicationContext, StartupLog.CAT_GPS, "手动重注册 GPS 失败：$reason")
+        return "重新注册失败：$reason"
     }
 
     private fun acquireWakeLock() {
@@ -344,6 +476,8 @@ class TelemetryService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val IDLE_DELAY_MS = 3_000L
         private const val LOCATION_FRESH_MS = 60_000L
+        private const val LOCATION_REREGISTER_STALE_MS = 180_000L
+        private const val LOCATION_FAIL_LOG_INTERVAL_MS = 60_000L
         private const val ACTION_WATCHDOG = "cn.xianyum.evreport.action.WATCHDOG"
         private const val ACTION_RESTART = "cn.xianyum.evreport.action.RESTART"
         private const val WATCHDOG_REQUEST_CODE = 1001
@@ -354,6 +488,13 @@ class TelemetryService : Service() {
         /** 标记主动 stop()，避免 onDestroy 把主动停止又拉起来。 */
         @Volatile
         private var stopping = false
+
+        /** 当前运行中的服务实例，供设置页手动触发定位重注册。 */
+        @Volatile
+        private var instance: TelemetryService? = null
+
+        /** 设置页手动重注册 GPS 监听：返回结果文案。 */
+        fun reregisterLocationNow(): String = instance?.forceReregisterLocation() ?: "服务未运行"
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TelemetryService::class.java))

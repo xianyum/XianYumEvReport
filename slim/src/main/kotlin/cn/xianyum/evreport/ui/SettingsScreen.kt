@@ -41,6 +41,7 @@ interface SettingsActions {
     fun onPickImport(uri: String)
     fun onOpenAutostart()
     fun onDismissAutostart()
+    fun onReregisterGps()
 }
 
 /**
@@ -74,12 +75,15 @@ class SettingsScreen(
     private var lastMemText: String? = null
     private var lastCpuDot: String? = null
     private var lastCpuText: String? = null
+    private var lastGpsVisible: Boolean? = null
 
     private lateinit var verBadge: TextView
     private lateinit var rowAdb: StatusRow
     private lateinit var rowPoll: StatusRow
     private lateinit var rowSend: StatusRow
     private lateinit var rowCadence: StatusRow
+    private lateinit var rowGps: StatusRow
+    private lateinit var gpsDivider: View
     private lateinit var rowLast: StatusRow
     private lateinit var rowAdb2: StatusRow
     private lateinit var rowRestore: StatusRow
@@ -335,11 +339,18 @@ class SettingsScreen(
             setOnClickListener { dialogs.showRhythm() }
         }
         rowCadence.root.addView(rhythmHelp)
+        rowGps = statusRow("GPS 坐标")
+        val btnGpsReregister = ui.button("重新注册", compact = true) { actions.onReregisterGps() }
+        btnGpsReregister.layoutParams = ui.lp(wrap, wrap, l = ui.pick(8f, 10f, 12f))
+        rowGps.root.addView(btnGpsReregister)
+        gpsDivider = ui.divider()
         rowLast = statusRow("最近一次发送")
         listOf(rowAdb, rowPoll, rowSend, rowCadence).forEach {
             card.addView(it.root, ui.lp(match, wrap))
             card.addView(ui.divider())
         }
+        card.addView(rowGps.root, ui.lp(match, wrap))
+        card.addView(gpsDivider)
         card.addView(rowLast.root, ui.lp(match, wrap))
 
         lastError = ui.text("", 12.5f, Palette.ERR).apply {
@@ -353,7 +364,7 @@ class SettingsScreen(
         val gap = ui.pick(10f, 14f, 16f)
         val btnRefresh = ui.button("刷新状态") { actions.onRefresh() }
         val btnPreview = ui.button("上报记录") { openPreview() }
-        val btnLog = ui.button("保活日志") { dialogs.showStartupLog(StartupLog.read(activity)) }
+        val btnLog = ui.button("运行日志") { dialogs.showStartupLog(StartupLog.read(activity)) }
         listOf(btnRefresh, btnPreview, btnLog).forEachIndexed { i, b ->
             b.layoutParams = ui.lp(0, wrap, weight = 1f, r = if (i < 2) gap else 0)
             row.addView(b)
@@ -688,6 +699,29 @@ class SettingsScreen(
         val webhookReady = enabledWebhook && url.isNotEmpty()
         rowCadence.set(if (webhookReady) "ok" else "idle", cadenceText(svc.optString("cadence", "")), "")
 
+        // GPS 坐标状态：仅在已保存设置开启「随数据发送 GPS 坐标」时显示（关闭时整行隐藏）
+        val showGps = settings.optBoolean("sendLocation", true)
+        if (showGps != lastGpsVisible) {
+            lastGpsVisible = showGps
+            val vis = if (showGps) View.VISIBLE else View.GONE
+            rowGps.root.visibility = vis
+            gpsDivider.visibility = vis
+        }
+        if (showGps) {
+            val gpsPermission = svc.optBoolean("gpsPermission", false)
+            val gpsRegistered = svc.optBoolean("gpsRegistered", false)
+            val gpsFixAt = svc.optLong("gpsFixAt", 0L)
+            when {
+                !running -> rowGps.set("err", "服务未运行", "err")
+                !webhookReady -> rowGps.set("idle", "Webhook 未启用", "")
+                !gpsPermission -> rowGps.set("warn", "未授予定位权限", "warn")
+                gpsFixAt > 0L && System.currentTimeMillis() - gpsFixAt <= GPS_FRESH_MS ->
+                    rowGps.set("ok", "正常 · ${fmtClock(gpsFixAt)}（${fmtAgo(gpsFixAt)}）", "ok")
+                gpsRegistered -> rowGps.set("warn", "等待 GPS 定位", "warn")
+                else -> rowGps.set("warn", "GPS 监听未注册", "warn")
+            }
+        }
+
         val lastSendAt = svc.optLong("lastSendAt", 0L)
         if (lastSendAt > 0L) {
             val ok = lastHttpCode in 200..299
@@ -892,5 +926,7 @@ class SettingsScreen(
     }
 
     companion object {
+        /** 与 TelemetryService 的定位新鲜度窗口一致（60 秒）。 */
+        private const val GPS_FRESH_MS = 60_000L
     }
 }

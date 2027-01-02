@@ -27,6 +27,10 @@ object SlimState {
     @Volatile var lastLat: Double? = null
     @Volatile var lastLon: Double? = null
     @Volatile var lastHeading: Double? = null
+    /** 最近一次采样附带有效 GPS 坐标的时间（墙钟 ms），0 表示尚无。 */
+    @Volatile var gpsFixAt: Long = 0L
+    /** GPS 定位监听当前是否已被服务成功注册。 */
+    @Volatile var gpsRegistered: Boolean = false
 
     data class SendLog(
         val ts: Long,
@@ -67,6 +71,7 @@ object SlimState {
         memoryMb: Double = 0.0,
         cpuPercent: Double = 0.0,
         appVersion: String = "",
+        gpsPermission: Boolean = false,
     ): JSONObject {
         val adb = JSONObject()
             .put("status", adbStatus)
@@ -87,6 +92,9 @@ object SlimState {
             .put("cadence", cadence)
             .put("memMb", memoryMb)
             .put("cpuPercent", cpuPercent)
+            .put("gpsPermission", gpsPermission)
+            .put("gpsRegistered", gpsRegistered)
+            .put("gpsFixAt", gpsFixAt)
             .put("payload", parseObject(payloadJson))
             .put("lastPayload", parseObject(lastSentPayloadJson))
         return JSONObject()

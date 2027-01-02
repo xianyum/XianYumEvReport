@@ -12,8 +12,8 @@ android {
         minSdk = 29
         // 与 BYDMate 一致：targetSdk 29 保留 DiLink 上的旧行为（后台启动服务、明文回环例外）
         targetSdk = 29
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     buildTypes {

@@ -21,10 +21,10 @@ class BootReceiver : BroadcastReceiver() {
             TelemetryService.scheduleWatchdog(app)
             return
         }
-        StartupLog.append(app, "广播 $action" + if (running) "（服务已在运行）" else "")
+        StartupLog.append(app, StartupLog.CAT_SERVICE, "广播 $action" + if (running) "（服务已在运行）" else "")
         val started = runCatching { TelemetryService.start(app) }
         if (started.isFailure) {
-            StartupLog.append(app, "启动服务失败：${started.exceptionOrNull()?.message ?: "未知错误"}，3 秒后闹钟重试")
+            StartupLog.append(app, StartupLog.CAT_SERVICE, "启动服务失败：${started.exceptionOrNull()?.message ?: "未知错误"}，3 秒后闹钟重试")
             TelemetryService.scheduleRestart(app)
         }
         TelemetryService.scheduleWatchdog(app)

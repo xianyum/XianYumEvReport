@@ -59,6 +59,7 @@ class MainActivity : Activity(), SettingsActions {
     private var autostartChecked = false
     private var lastRefreshClickAt = 0L
     private var lastExportClickAt = 0L
+    private var lastGpsReregisterClickAt = 0L
 
     /** 状态轮询：仅在页面可见期间每 2 秒刷新一次（与 HTML 的 setInterval(refreshState, 2000) 一致）。 */
     private val pollRunnable = object : Runnable {
@@ -130,6 +131,7 @@ class MainActivity : Activity(), SettingsActions {
             currentMemoryMb(),
             currentCpuPercent(),
             appVersionName(),
+            gpsPermission = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
         )
         screen.render(state)
     }
@@ -346,6 +348,21 @@ class MainActivity : Activity(), SettingsActions {
 
     override fun onDismissAutostart() {
         uiPrefs.edit().putString(KEY_LAST_SEEN_VERSION, appVersionName()).apply()
+    }
+
+    /** 设置页「重新注册」按钮：手动强制重注册 GPS 定位监听并给出结果提示。 */
+    override fun onReregisterGps() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastGpsReregisterClickAt < REREGISTER_CLICK_MS) return
+        lastGpsReregisterClickAt = now
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            screen.showToast("请先授予定位权限", false)
+            requestRuntimePermissions()
+            return
+        }
+        val result = TelemetryService.reregisterLocationNow()
+        screen.showToast(result, result.startsWith("已"))
+        refreshState()
     }
 
     /* ---------- 配置导出 / 导入 ---------- */
@@ -716,5 +733,8 @@ class MainActivity : Activity(), SettingsActions {
 
         /** 「导出配置」按钮防连点间隔。 */
         private const val EXPORT_CLICK_MS = 800L
+
+        /** 「重新注册 GPS」按钮防连点间隔。 */
+        private const val REREGISTER_CLICK_MS = 800L
     }
 }

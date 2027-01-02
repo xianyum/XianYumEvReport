@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import cn.xianyum.evreport.R
+import cn.xianyum.evreport.StartupLog
 import cn.xianyum.evreport.config.LanAddress
 import cn.xianyum.evreport.config.PhoneConfigServer
 import org.json.JSONArray
@@ -140,18 +141,49 @@ class Dialogs(private val activity: Activity, private val ui: Ui) {
         dialog = showDialog(card)
     }
 
-    /* ---------- 启动 / 保活日志 ---------- */
+    /* ---------- 启动 / 运行日志 ---------- */
 
-    fun showStartupLog(lines: List<String>) {
+    fun showStartupLog(entries: List<StartupLog.Entry>) {
         var dialog: Dialog? = null
         val card = modalCard()
-        card.addView(header("启动 / 保活日志", "最近 30 条事件") { dialog?.dismiss() }, ui.lp(match, wrap, b = ui.dp(12f)))
-        val scroll = MaxHeightScrollView(activity, (ui.screenHeightPx * 0.76f).toInt())
-        val pre = ui.text(lines.joinToString("\n").ifEmpty { "暂无记录" }, 11.5f, Palette.STARTUP_LOG, mono = true).apply {
+        card.addView(header("启动 / 运行日志", "最多 200 条（最新在底部）") { dialog?.dismiss() }, ui.lp(match, wrap, b = ui.dp(10f)))
+
+        val logView = ui.text("", 11.5f, Palette.STARTUP_LOG, mono = true).apply {
             setLineSpacing(0f, 1.4f)
         }
-        scroll.addView(pre)
+        val selectedBg = ui.rounded(Palette.CARD_2, Palette.ACCENT, 1f, 10f)
+        val normalBg = ui.rounded(android.graphics.Color.TRANSPARENT, Palette.LINE, 1f, 10f)
+        val categories = listOf(
+            "全部",
+            StartupLog.CAT_SERVICE,
+            StartupLog.CAT_ADB,
+            StartupLog.CAT_GPS,
+            StartupLog.CAT_A11Y,
+        )
+        val chips = ArrayList<Pair<TextView, String>>()
+        fun applyFilter(selected: String) {
+            val shown = if (selected == "全部") entries else entries.filter { it.category == selected }
+            logView.text = shown.joinToString("\n") { it.line }.ifEmpty { "该分类暂无记录" }
+            for ((chip, cat) in chips) {
+                val active = cat == selected
+                chip.background = if (active) selectedBg else normalBg
+                chip.setTextColor(if (active) Palette.TEXT else Palette.MUTED)
+            }
+        }
+        val filterRow = ui.horizontal()
+        val chipGap = ui.pick(6f, 8f, 10f)
+        categories.forEachIndexed { i, cat ->
+            val chip = ui.button(cat, compact = true, ghost = true) { applyFilter(cat) }
+            chip.layoutParams = ui.lp(0, wrap, weight = 1f, r = if (i < categories.size - 1) chipGap else 0)
+            chips.add(chip to cat)
+            filterRow.addView(chip)
+        }
+        card.addView(filterRow, ui.lp(match, wrap, b = ui.dp(10f)))
+
+        val scroll = MaxHeightScrollView(activity, (ui.screenHeightPx * 0.68f).toInt())
+        scroll.addView(logView)
         card.addView(scroll, ui.lp(match, wrap))
+        applyFilter("全部")
         dialog = showDialog(card)
     }
 

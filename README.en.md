@@ -82,11 +82,11 @@ A slim Android app for BYD DiLink head units that collects vehicle telemetry ove
 # Build the debug APK (on Windows use your local Gradle 8.9 gradle.bat, or run gradle after installing Gradle)
 gradle :slim:assembleDebug
 
-# Generated APK (file name includes versionName, e.g. XianYumEvReport-v1.1.0.apk)
-slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
+# Generated APK (file name includes versionName, e.g. XianYumEvReport-v1.2.0.apk)
+slim/build/outputs/apk/debug/XianYumEvReport-v1.2.0.apk
 
 # Install and launch
-adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.1.0.apk
+adb install -r slim/build/outputs/apk/debug/XianYumEvReport-v1.2.0.apk
 adb shell am start -n cn.xianyum.evreport/.MainActivity
 ```
 

@@ -150,7 +150,7 @@ class AndroidAdbRestoreSystem(
             PackageManager.PERMISSION_GRANTED
 
     override fun logA11y(event: String) {
-        StartupLog.append(context, "无障碍: $event")
+        StartupLog.append(context, StartupLog.CAT_A11Y, event)
     }
 
     override fun a11ySettingsSummary(): String {
